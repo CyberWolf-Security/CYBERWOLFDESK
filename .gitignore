@@ -1,0 +1,5 @@
+target/
+*.db
+*.zip
+*.exe
+cikti/
