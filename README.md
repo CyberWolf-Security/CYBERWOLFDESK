@@ -1,7 +1,7 @@
 # CYBERWOLFDESK — çok platformlu uzak masaüstü
 
 Kendi sinyal sunucunla çalışan, uçtan uca şifreli (AEAD), P2P + relay yedekli
-uzak masaüstü. StarDesk'e denk özellik seti hedefiyle geliştiriliyor.
+uzak masaüstü aracı.
 
 ## Klasör yapısı
 

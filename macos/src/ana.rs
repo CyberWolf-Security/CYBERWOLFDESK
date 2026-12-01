@@ -1,4 +1,4 @@
-//! CYBERWOLFDESK — ana arayüz (StarDesk düzeni)
+//! CYBERWOLFDESK — ana arayüz
 //!
 //! Ekranlar:
 //!   1. Giris     : Google ile giris (veya hesapsiz devam)
