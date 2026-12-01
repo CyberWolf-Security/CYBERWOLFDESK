@@ -1,0 +1,22 @@
+name: macOS derleme
+on: workflow_dispatch
+jobs:
+  macos:
+    runs-on: macos-13
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Derle
+        working-directory: macos
+        run: |
+          cargo build --release --target x86_64-apple-darwin
+          mkdir -p ../cikti/macos
+          cp target/x86_64-apple-darwin/release/cwdesk ../cikti/macos/ 2>/dev/null || true
+          ls -la ../cikti/macos/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cwdesk-macos-x64
+          path: cikti/macos/cwdesk
+          if-no-files-found: warn
