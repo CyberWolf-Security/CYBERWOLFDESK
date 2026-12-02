@@ -11,10 +11,10 @@ targets:
     sources:
       - Sources
       - Assets.xcassets
-    info:
-      path: Info.plist
     settings:
       base:
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
         PRODUCT_BUNDLE_IDENTIFIER: sec.cyberwolf.desk
         MARKETING_VERSION: "1.1.0"
         CURRENT_PROJECT_VERSION: "1"

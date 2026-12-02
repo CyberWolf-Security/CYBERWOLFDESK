@@ -36,6 +36,7 @@ jobs:
       - name: Uygulama derle (imzasiz)
         working-directory: ios
         run: |
+          set -o pipefail
           xcodebuild -project CYBERWOLFDESK.xcodeproj \
             -scheme CYBERWOLFDESK \
             -sdk iphoneos \
@@ -43,13 +44,17 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
-            build | tail -30
+            build 2>&1 | tail -40
 
       - name: .ipa paketle
         working-directory: ios
         run: |
           APP=$(find build -name "CYBERWOLFDESK.app" -type d | head -1)
           echo "APP=$APP"
+          ls -la "$APP"
+          BIN="$APP/CYBERWOLFDESK"
+          if [ ! -f "$BIN" ]; then echo "HATA: calistirilabilir dosya yok"; exit 1; fi
+          file "$BIN"
           mkdir -p Payload
           cp -R "$APP" Payload/
           zip -qry CYBERWOLFDESK.ipa Payload
