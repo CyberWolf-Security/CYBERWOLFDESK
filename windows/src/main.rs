@@ -637,11 +637,6 @@ fn tema(ctx: &egui::Context) {
     v.selection.stroke = egui::Stroke::new(1.0, ALTIN);
     v.window_rounding = egui::Rounding::same(10.0);
     v.menu_rounding = egui::Rounding::same(8.0);
-    v.window_shadow = egui::epaint::Shadow {
-        extrusion: 18.0,
-        color: egui::Color32::from_rgba_unmultiplied(0, 0, 0, 120),
-    };
-    v.popup_shadow = v.window_shadow;
     ctx.set_visuals(v);
 
     let mut st = (*ctx.style()).clone();
