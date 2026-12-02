@@ -458,6 +458,7 @@ struct Uzak {
     dur: Arc<AtomicBool>,
     bagli: bool,
     doku: Option<egui::TextureHandle>,
+    logo: Option<egui::TextureHandle>,
     doku_no: u64,
     relay: Option<String>,
     oda: String,
@@ -478,6 +479,7 @@ impl Uzak {
             dur: Arc::new(AtomicBool::new(false)),
             bagli: false,
             doku: None,
+            logo: None,
             doku_no: 0,
             relay: None,
             oda: String::new(),
@@ -633,9 +635,46 @@ fn tema(ctx: &egui::Context) {
     v.widgets.active.fg_stroke = egui::Stroke::new(1.4, ALTIN);
     v.selection.bg_fill = egui::Color32::from_rgba_unmultiplied(212, 175, 55, 55);
     v.selection.stroke = egui::Stroke::new(1.0, ALTIN);
-    v.window_rounding = egui::Rounding::same(8.0);
-    v.menu_rounding = egui::Rounding::same(6.0);
+    v.window_rounding = egui::Rounding::same(10.0);
+    v.menu_rounding = egui::Rounding::same(8.0);
+    v.window_shadow = egui::epaint::Shadow {
+        extrusion: 18.0,
+        color: egui::Color32::from_rgba_unmultiplied(0, 0, 0, 120),
+    };
+    v.popup_shadow = v.window_shadow;
     ctx.set_visuals(v);
+
+    let mut st = (*ctx.style()).clone();
+    st.spacing.item_spacing = egui::vec2(9.0, 7.0);
+    st.spacing.button_padding = egui::vec2(14.0, 6.0);
+    st.spacing.window_margin = egui::Margin::same(14.0);
+    st.spacing.interact_size.y = 26.0;
+    ctx.set_style(st);
+}
+
+/// CYBERWOLF kurt logosu — windows/assets/kurt.png'den gomulu (96x96 RGBA).
+fn kurt_doku(ctx: &egui::Context, mevcut: &mut Option<egui::TextureHandle>) -> egui::TextureId {
+    if mevcut.is_none() {
+        const HAM: &[u8] = include_bytes!("../assets/kurt96.rgba");
+        let ci = egui::ColorImage::from_rgba_unmultiplied([96, 96], HAM);
+        *mevcut = Some(ctx.load_texture("kurt_logo", ci, egui::TextureOptions::LINEAR));
+    }
+    mevcut.as_ref().unwrap().id()
+}
+
+/// Baslikta kullanilan ince altin ayirici.
+fn altin_cizgi(ui: &mut egui::Ui, kalinlik: f32) {
+    let g = ui.available_width();
+    let (r, p) = ui.allocate_painter(egui::vec2(g, kalinlik), egui::Sense::hover());
+    p.rect_filled(r.rect, 0.0, egui::Color32::from_rgba_unmultiplied(212, 175, 55, 90));
+}
+
+/// Etiket + deger cifti (bilgi kartlari icin).
+fn bilgi(ui: &mut egui::Ui, etiket: &str, deger: &str, renk: egui::Color32) {
+    ui.vertical(|ui| {
+        ui.label(egui::RichText::new(etiket).color(SOLUK).size(9.5));
+        ui.label(egui::RichText::new(deger).color(renk).size(12.0).strong());
+    });
 }
 
 /// Sade buton: ince cerceve, altin hover.
@@ -674,49 +713,91 @@ impl eframe::App for Uzak {
         }
 
         // ---- ust bar ----
+        let logo_id = kurt_doku(ctx, &mut self.logo);
         egui::TopBottomPanel::top("bar")
-            .exact_height(46.0)
+            .exact_height(58.0)
             .frame(
                 egui::Frame::none()
                     .fill(YUZEY)
-                    .inner_margin(egui::Margin::symmetric(14.0, 8.0)),
+                    .inner_margin(egui::Margin::symmetric(16.0, 9.0)),
             )
             .show(ctx, |ui| {
                 ui.horizontal_centered(|ui| {
-                    ui.label(
-                        egui::RichText::new("CYBERWOLF")
-                            .color(ALTIN)
-                            .size(15.0)
-                            .strong(),
+                    // kurt amblemi (kendi logomuz)
+                    ui.add(
+                        egui::Image::new((logo_id, egui::vec2(34.0, 34.0)))
+                            .rounding(8.0),
                     );
-                    ui.label(egui::RichText::new("DESK").color(METIN).size(15.0));
-                    ui.add_space(16.0);
+                    ui.add_space(2.0);
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                egui::RichText::new("CYBERWOLF")
+                                    .color(ALTIN)
+                                    .size(16.0)
+                                    .strong(),
+                            );
+                            ui.label(egui::RichText::new("DESK").color(METIN).size(16.0));
+                        });
+                        ui.label(
+                            egui::RichText::new("SECURE REMOTE DESKTOP")
+                                .color(SOLUK)
+                                .size(8.5),
+                        );
+                    });
 
+                    ui.add_space(22.0);
                     let durum = self.durum.lock().unwrap().clone();
                     let renk = durum_rengi(&durum);
-                    ui.label(egui::RichText::new("●").color(renk).size(11.0));
+                    ui.label(egui::RichText::new("●").color(renk).size(12.0));
                     ui.label(egui::RichText::new(&durum).color(renk).size(12.5));
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.add(duz_buton("KES", KIRMIZI)).clicked() {
                             self.kes();
                         }
-                        ui.add_space(10.0);
+                        ui.add_space(12.0);
                         if let Some(d) = &self.doku {
-                            ui.label(
-                                egui::RichText::new(format!(
-                                    "{}x{}   {} kare",
-                                    d.size()[0],
-                                    d.size()[1],
-                                    self.doku_no
-                                ))
-                                .color(SOLUK)
-                                .size(11.5),
-                            );
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 0.0;
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.label(
+                                            egui::RichText::new(format!(
+                                                "{}x{}",
+                                                d.size()[0],
+                                                d.size()[1]
+                                            ))
+                                            .color(METIN)
+                                            .size(11.5),
+                                        );
+                                    },
+                                );
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.label(
+                                            egui::RichText::new(format!(
+                                                "{} kare",
+                                                self.doku_no
+                                            ))
+                                            .color(SOLUK)
+                                            .size(9.5),
+                                        );
+                                    },
+                                );
+                            });
                         }
                     });
                 });
             });
+        // ince altin ayirici
+        egui::TopBottomPanel::top("bar_cizgi")
+            .exact_height(1.5)
+            .frame(egui::Frame::none().fill(egui::Color32::from_rgba_unmultiplied(212, 175, 55, 90)))
+            .show(ctx, |_ui| {});
 
         // ---- alt bar ----
         egui::TopBottomPanel::bottom("alt")
@@ -728,17 +809,30 @@ impl eframe::App for Uzak {
             )
             .show(ctx, |ui| {
                 ui.horizontal_centered(|ui| {
-                    ui.label(egui::RichText::new("AEAD").color(ALTIN).size(11.0));
+                    ui.label(egui::RichText::new("AEAD").color(ALTIN).size(10.5).strong());
                     ui.label(
                         egui::RichText::new("ChaCha20-Poly1305")
                             .color(SOLUK)
-                            .size(11.0),
+                            .size(10.5),
+                    );
+                    ui.add_space(14.0);
+                    ui.label(egui::RichText::new("|").color(SOLUK).size(10.5));
+                    ui.add_space(14.0);
+                    ui.label(
+                        egui::RichText::new("CYBERWOLF SECURITY")
+                            .color(ALTIN)
+                            .size(10.0),
+                    );
+                    ui.label(
+                        egui::RichText::new("cyberwolfsec.com  ·  EKSELANSS MAXTEAM")
+                            .color(SOLUK)
+                            .size(10.0),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
                             egui::RichText::new(format!("v{}", cwdesk_core::SURUM))
                                 .color(SOLUK)
-                                .size(11.0),
+                                .size(10.5),
                         );
                     });
                 });
