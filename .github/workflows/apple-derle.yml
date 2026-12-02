@@ -1,54 +1,18 @@
 name: Apple derleme
 
-# macOS ve iOS ciktilari yalnizca Apple isletim sisteminde uretilebilir.
-# Bu is akisi GitHub'in macOS runner'inda calisir.
+# iOS ciktilari yalnizca Apple isletim sisteminde uretilebilir.
+# macOS isi kaldirildi (istenmiyor).
 
 on:
   workflow_dispatch:
   push:
     branches: [ main ]
     paths:
-      - "macos/**"
       - "ios/**"
       - "core/**"
       - ".github/workflows/apple-derle.yml"
 
 jobs:
-  macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-
-      - name: Derle (evrensel)
-        working-directory: macos
-        run: |
-          cargo build --release --target aarch64-apple-darwin
-          cargo build --release --target x86_64-apple-darwin
-          mkdir -p ../cikti/macos
-          lipo -create \
-            target/aarch64-apple-darwin/release/cwdesk \
-            target/x86_64-apple-darwin/release/cwdesk \
-            -output ../cikti/macos/cwdesk
-
-      - name: .app paketi
-        run: |
-          APP=cikti/macos/CYBERWOLFDESK.app
-          mkdir -p $APP/Contents/MacOS $APP/Contents/Resources
-          cp cikti/macos/cwdesk $APP/Contents/MacOS/
-          cp macos/Info.plist $APP/Contents/
-          [ -f macos/res/cwdesk.icns ] && cp macos/res/cwdesk.icns $APP/Contents/Resources/
-          chmod +x $APP/Contents/MacOS/cwdesk
-          codesign --force --deep --sign - $APP || true
-          cd cikti/macos && zip -ry CYBERWOLFDESK-macos.zip CYBERWOLFDESK.app
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: CYBERWOLFDESK-macos
-          path: cikti/macos/CYBERWOLFDESK-macos.zip
-
   ios:
     runs-on: macos-latest
     steps:
