@@ -4,6 +4,8 @@
 <dict>
 	<key>CFBundleDisplayName</key>
 	<string>CYBERWOLFDESK</string>
+	<key>CFBundleExecutable</key>
+	<string>CYBERWOLFDESK</string>
 	<key>CFBundleIdentifier</key>
 	<string>sec.cyberwolf.desk</string>
 	<key>CFBundleName</key>
@@ -12,8 +14,14 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>1.0</string>
+	<key>CFBundleSupportedPlatforms</key>
+	<array>
+		<string>iPhoneOS</string>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>1.0</string>
+	<key>MinimumOSVersion</key>
+	<string>14.0</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_cwdesk._tcp</string>
