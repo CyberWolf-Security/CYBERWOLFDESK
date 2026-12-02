@@ -2,7 +2,7 @@ name: CYBERWOLFDESK
 options:
   bundleIdPrefix: sec.cyberwolf
   deploymentTarget:
-    iOS: "15.0"
+    iOS: "14.0"
   createIntermediateGroups: true
 targets:
   CYBERWOLFDESK:
