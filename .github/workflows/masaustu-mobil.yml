@@ -1,0 +1,75 @@
+name: Masaustu ve mobil derleme
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "windows/**"
+      - "linux/**"
+      - "android/**"
+      - "core/**"
+      - ".github/workflows/masaustu-mobil.yml"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Derle
+        working-directory: windows
+        run: |
+          cargo build --release
+          New-Item -ItemType Directory -Force -Path ../cikti/windows | Out-Null
+          Copy-Item target/release/cwdesk.exe ../cikti/windows/ -ErrorAction SilentlyContinue
+          Get-ChildItem ../cikti/windows/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CYBERWOLFDESK-windows
+          path: cikti/windows/cwdesk.exe
+          if-no-files-found: warn
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Bagimliliklar
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq pkg-config libgtk-3-dev libxcb1-dev libxcb-randr0-dev libxcb-shm0-dev libxcb-xfixes0-dev libxdo-dev
+      - name: Derle
+        working-directory: linux
+        run: |
+          cargo build --release
+          mkdir -p ../cikti/linux
+          cp target/release/cwdesk ../cikti/linux/ 2>/dev/null || true
+          ls -la ../cikti/linux/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CYBERWOLFDESK-linux
+          path: cikti/linux/cwdesk
+          if-no-files-found: warn
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r26b
+      - name: cargo-ndk
+        run: cargo install cargo-ndk --quiet
+      - name: Derle (.so)
+        working-directory: android
+        run: |
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../cikti/android/jniLibs build --release
+          find ../cikti/android -type f | head -20
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CYBERWOLFDESK-android-cekirdek
+          path: cikti/android/jniLibs
+          if-no-files-found: warn
