@@ -459,7 +459,7 @@ fn sunucu(
                                                 let c = cwdesk_core::Komut::TerminalCikti { s: cikti };
                                                 let j = cwdesk_core::Komut::json(&c);
                                                 if let Ok(mut l) = istemciler.lock() {
-                                                    l.retain_mut(|cl| cl.gonder(&j).is_ok());
+                                                    l.retain_mut(|cl| cl.gonder(j.as_bytes()).is_ok());
                                                 }
                                             }
                                         }
