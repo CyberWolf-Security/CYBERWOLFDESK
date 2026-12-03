@@ -13,6 +13,7 @@ pub struct Host {
     ekran: usize,
     kalite: u8,
     monitor: Option<xcap::Monitor>,
+    gizli: bool,
 }
 
 impl Host {
@@ -24,6 +25,7 @@ impl Host {
             enigo,
             ekran: 0,
             monitor: None,
+            gizli: false,
             kalite: 45,
         })
     }
@@ -34,6 +36,17 @@ impl Host {
 
     /// Karsidan gelen komutu uygular.
     pub fn uygula(&mut self, k: &Komut) {
+        // gizlilik modu ve monitor secimi fare/klavye komutu degil
+        if let Komut::Gizlilik { acik } = k {
+            self.gizli = *acik;
+            return;
+        }
+        if let Komut::EkranSec { no } = k {
+            self.ekran = *no;
+            self.monitor = None; // yeniden secilecek
+            return;
+        }
+
         use enigo::{Button, Coordinate, Direction, Keyboard, Mouse};
         match k {
             Komut::Hareket { x, y } => {
@@ -106,6 +119,17 @@ impl Host {
                 .nth(self.ekran)
                 .ok_or_else(|| "ekran bulunamadi".to_string())?;
             self.monitor = Some(m);
+        }
+        if self.gizli {
+            // gizlilik modu: karsi tarafa bos/siyah kare
+            let mut buf: Vec<u8> = Vec::new();
+            let siyah = image::RgbImage::from_pixel(16, 16, image::Rgb([0, 0, 0]));
+            let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(
+                std::io::Cursor::new(&mut buf),
+                45,
+            );
+            enc.encode_image(&siyah).map_err(|e| format!("jpeg: {e:?}"))?;
+            return Ok(buf);
         }
         let m = self.monitor.as_ref().unwrap();
         let img = m.capture_image().map_err(|e| format!("yakalama: {e:?}"))?;

@@ -20,6 +20,14 @@ pub enum Komut {
     #[serde(rename = "s")]
     Kaydir { dx: i32, dy: i32 },
 
+    /// Gizlilik modu: karsi ekran karartilir (kullanici ekrani gormez)
+    #[serde(rename = "p")]
+    Gizlilik { acik: bool },
+
+    /// Ekran secimi (coklu monitor): 0, 1, 2...
+    #[serde(rename = "e")]
+    EkranSec { no: usize },
+
     /// Tus: tek karakter veya "enter"/"ctrl"/"shift"/...
     #[serde(rename = "k")]
     Tus { k: String, down: bool },
