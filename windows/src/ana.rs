@@ -269,6 +269,50 @@ pub struct Kayit {
     pub kendi_ad: String,
 }
 
+/// Pencere dugmeleri: kucult · tam ekran · kapat (sag ust kose, her zaman gorunur).
+fn pencere_dugmeleri(ctx: &egui::Context) {
+    egui::Area::new(egui::Id::new("pencere-dugmeleri"))
+        .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-10.0, 8.0))
+        .order(egui::Order::Foreground)
+        .show(ctx, |ui| {
+            egui::Frame::none()
+                .fill(egui::Color32::from_rgba_unmultiplied(13, 14, 18, 235))
+                .rounding(egui::Rounding::same(8.0))
+                .inner_margin(egui::Margin::symmetric(6.0, 4.0))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let tam = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new(if tam { "kucult" } else { "tam ekran" })
+                                        .color(SOLUK)
+                                        .size(11.0),
+                                )
+                                .fill(egui::Color32::from_rgb(20, 22, 27))
+                                .rounding(egui::Rounding::same(6.0)),
+                            )
+                            .clicked()
+                        {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!tam));
+                        }
+                        if ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new("kapat").color(KIRMIZI).size(11.0),
+                                )
+                                .fill(egui::Color32::from_rgb(20, 22, 27))
+                                .rounding(egui::Rounding::same(6.0)),
+                            )
+                            .clicked()
+                        {
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                    });
+                });
+        });
+}
+
 fn eg_t_id() -> egui::Id {
     egui::Id::new("uzak-ekran")
 }
@@ -671,6 +715,13 @@ impl Ana {
 
 impl eframe::App for Ana {
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
+        // sag ust pencere dugmeleri (tam ekrandan cikis)
+        pencere_dugmeleri(ctx);
+        // Esc -> tam ekrandan cik
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+        }
+
         // fps olcumu (saniyede kare)
         {
             self.kare_sayaci = self.kare_sayaci.saturating_add(1);
@@ -1250,77 +1301,95 @@ impl Ana {
                 });
         }
 
-        ui.add_space(16.0);
-        ui.separator();
-        ui.add_space(12.0);
+        ui.add_space(18.0);
 
-        ui.label(
-            egui::RichText::new("Kod ile baglan")
-                .color(METIN)
-                .size(15.5)
-                .strong(),
-        );
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.kod)
-                    .hint_text("KARSI CIHAZIN KODU")
-                    .desired_width(210.0)
-                    .char_limit(12)
-                    .font(egui::TextStyle::Monospace),
-            );
-            if ui.add(ana_buton("Baglan", 96.0)).clicked() {
-                // adres alanina gerek yok: kod ayni zamanda relay anahtari
-                let k = self.kod.trim().to_uppercase();
-                self.kod = k.clone();
-                if k.len() >= 4 {
-                    self.baglan_ayri(&k, 7777, &k);
-                } else {
-                    self.durum = "kod en az 4 karakter".into();
-                    self.durum_iyi = false;
-                }
-            }
-            let q = if self.qr_acik { "QR gizle" } else { "QR" };
-            if ui.add(duz_buton(q, SOLUK, 74.0)).clicked() {
-                self.qr_acik = !self.qr_acik;
-            }
-        });
+        // ================= 1) GOOGLE HESABI =================
+        self.hesap_karti(ui);
 
-        if self.qr_acik {
-            ui.add_space(10.0);
-            if self.qr_doku.is_none() {
-                let icerik = qr_icerik(&self.kayit.kendi_kod, "", 7777);
-                self.qr_doku = qr_doku(ctx, &icerik, "qr_kendi");
-            }
-            ui.horizontal(|ui| {
-                if let Some(d) = &self.qr_doku {
-                    egui::Frame::none()
-                        .fill(egui::Color32::WHITE)
-                        .rounding(egui::Rounding::same(6.0))
-                        .inner_margin(egui::Margin::same(6.0))
-                        .show(ui, |ui| {
-                            ui.add(
-                                egui::Image::new(d).fit_to_exact_size(egui::vec2(140.0, 140.0)),
-                            );
-                        });
-                }
-                ui.vertical(|ui| {
-  
         ui.add_space(16.0);
-        self.hesap_karti(ui);                  ui.label(
-                        egui::RichText::new("Telefonla okutun")
-                            .color(METIN)
-                            .size(13.0),
+
+        // ================= 2) KOD ILE BAGLAN =================
+        egui::Frame::none()
+            .fill(egui::Color32::from_rgb(20, 22, 27))
+            .rounding(egui::Rounding::same(12.0))
+            .inner_margin(egui::Margin::symmetric(16.0, 14.0))
+            .show(ui, |ui| {
+                ui.label(egui::RichText::new("Kod ile baglan").color(METIN).size(15.0).strong());
+                ui.label(egui::RichText::new("karsi cihazin kodunu yaz").color(SOLUK).size(11.0));
+                ui.add_space(9.0);
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.kod)
+                            .hint_text("ORNEK: KGL2X7")
+                            .desired_width(200.0)
+                            .char_limit(12)
+                            .font(egui::TextStyle::Monospace),
                     );
-                    ui.add_space(3.0);
-                    ui.label(
-                        egui::RichText::new(format!("cwdesk://{}", self.kayit.kendi_kod))
-                            .color(SOLUK)
-                            .size(12.0),
-                    );
+                    if ui.add(ana_buton("Baglan", 96.0)).clicked() {
+                        let k = self.kod.trim().to_uppercase();
+                        self.kod = k.clone();
+                        if k.len() >= 4 {
+                            self.baglan_ayri(&k, 7777, &k);
+                        } else {
+                            self.durum = "kod en az 4 karakter".into();
+                            self.durum_iyi = false;
+                        }
+                    }
                 });
             });
-        }
+
+        ui.add_space(12.0);
+
+        // ================= 3) QR ILE BAGLAN =================
+        egui::Frame::none()
+            .fill(egui::Color32::from_rgb(20, 22, 27))
+            .rounding(egui::Rounding::same(12.0))
+            .inner_margin(egui::Margin::symmetric(16.0, 14.0))
+            .show(ui, |ui| {
+                ui.label(egui::RichText::new("QR ile baglan").color(METIN).size(15.0).strong());
+                ui.label(
+                    egui::RichText::new("telefonla okut, uygulama bu cihaza baglanir")
+                        .color(SOLUK)
+                        .size(11.0),
+                );
+                ui.add_space(10.0);
+                if self.qr_doku.is_none() {
+                    let icerik = qr_icerik(&self.kayit.kendi_kod, "", 7777);
+                    self.qr_doku = qr_doku(ctx, &icerik, "qr_kendi");
+                }
+                ui.horizontal(|ui| {
+                    if let Some(d) = &self.qr_doku {
+                        egui::Frame::none()
+                            .fill(egui::Color32::from_rgb(245, 246, 248))
+                            .rounding(egui::Rounding::same(8.0))
+                            .inner_margin(egui::Margin::same(7.0))
+                            .show(ui, |ui| {
+                                ui.add(
+                                    egui::Image::new(d).fit_to_exact_size(egui::vec2(132.0, 132.0)),
+                                );
+                            });
+                    }
+                    ui.add_space(14.0);
+                    ui.vertical(|ui| {
+                        ui.label(egui::RichText::new("bu cihazin kodu").color(SOLUK).size(10.5));
+                        ui.label(
+                            egui::RichText::new(&self.kayit.kendi_kod)
+                                .color(ALTIN)
+                                .size(24.0)
+                                .monospace()
+                                .strong(),
+                        );
+                        ui.add_space(6.0);
+                        ui.label(
+                            egui::RichText::new("telefondaki uygulama bu kodu okur,\ncihaz listede gorunur")
+                                .color(SOLUK)
+                                .size(10.5),
+                        );
+                    });
+                });
+            });
+
+        ui.add_space(10.0);
     }
 }
 
