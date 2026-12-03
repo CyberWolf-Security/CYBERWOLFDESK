@@ -434,6 +434,7 @@ pub struct Ana {
     kontrol_acik: bool,
     kalite: String,
     tray: crate::tray::TrayDurum,
+    tam_ekran_bekle: bool,
 }
 
 /// Aktarim kuyrugundaki tek dosya.
@@ -521,6 +522,7 @@ impl Ana {
             bagli: false,
             kontrol_acik: false,
             kalite: "orta".into(),
+            tam_ekran_bekle: false,
             tray: {
                 let t = crate::tray::TrayDurum::yeni();
                 crate::tray::baslat(t.clone());
@@ -533,6 +535,10 @@ impl Ana {
         // baglanti kurulunca her sey otomatik: ekran + fare/klavye + pano
         self.kontrol_acik = true;
         self.bagli = true;
+        self.ekran = Ekran::Pano; // baglaninca dogrudan karsi ekran
+        // pencere tam ekran (oturum boyunca)
+        // ctx yok; update icinde tamamlanir
+        self.tam_ekran_bekle = true;
         if host.trim().is_empty() {
             self.durum = "adres bos".into();
             self.durum_iyi = false;
@@ -589,6 +595,10 @@ impl Ana {
 
 impl eframe::App for Ana {
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
+        if self.tam_ekran_bekle {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
+            self.tam_ekran_bekle = false;
+        }
         // tepsi komutlari
         if self.tray.goster_istedi() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
@@ -714,12 +724,14 @@ impl eframe::App for Ana {
             });
 
         // ---------------- menu cubugu ----------------
+        if !self.bagli {
         egui::TopBottomPanel::top("cyberwolf-menu")
             .frame(egui::Frame::none().fill(YUZEY).inner_margin(egui::Margin::symmetric(10.0, 5.0)))
             .show(ctx, |ui| self.menu_ekle(ui));
+        }
 
         // ---------------- sol dikey menu ----------------
-        if self.ekran != Ekran::Giris {
+        if self.ekran != Ekran::Giris && !self.bagli {
             egui::SidePanel::left("cyberwolf-yan")
                 .exact_width(198.0)
                 .resizable(false)
@@ -1297,7 +1309,6 @@ impl Ana {
         let ogeler = [
             ("", "Cihazlar", Ekran::Cihazlar),
             ("", "Dosyalar", Ekran::Dosyalar),
-            ("", "Uzak Kontrol", Ekran::Pano),
             ("", "Ayarlar", Ekran::Ayarlar),
         ];
         for (ikon, ad, hedef) in ogeler {
@@ -1489,78 +1500,44 @@ impl Ana {
 
     /// Pano paylasimi ekrani.
     fn pano_ekrani(&mut self, ui: &mut egui::Ui) {
-        // ---- UZAK KONTROL ----
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("UZAK KONTROL").color(ALTIN).size(17.0).strong());
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let (durum, renk) = if self.bagli {
-                    ("bagli", YESIL)
-                } else {
-                    ("baglanti yok", KIRMIZI)
-                };
-                nabiz(
-                    ui.painter(),
-                    egui::pos2(ui.cursor().left() + 6.0, ui.cursor().center().y),
-                    self.bagli,
-                    ui.input(|i| i.time) as f32,
-                );
-                ui.add_space(18.0);
-                ui.label(egui::RichText::new(durum).color(renk).size(12.0));
-            });
-        });
-        ui.add_space(3.0);
-        ui.label(egui::RichText::new("karsi cihazi kendi ekranindan kullan")
-            .color(SOLUK).size(12.0));
-        ui.add_space(14.0);
-
-        // ekran onizleme alani
-        let yuk = (ui.available_height() * 0.52).max(180.0);
+        // Bagliyken: sadece karsi ekran, tam ekran. Hicbir buton/yazi yok.
+        let tam = ui.available_rect_before_wrap();
         let (ekran, ekran_t) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), yuk),
+            egui::vec2(tam.width(), tam.height()),
             egui::Sense::click_and_drag(),
         );
-        // dokunma / fare -> karsi cihaza olay (otomatik, buton yok)
+        let p = ui.painter();
+        p.rect_filled(ekran, 0.0, egui::Color32::BLACK);
+
+        // dokunma / fare -> karsi cihaza olay (otomatik)
         if ekran_t.clicked() || ekran_t.dragged() || ekran_t.drag_started() {
             if let Some(pos) = ekran_t.interact_pointer_pos() {
                 let nx = ((pos.x - ekran.left()) / ekran.width()).clamp(0.0, 1.0);
                 let ny = ((pos.y - ekran.top()) / ekran.height()).clamp(0.0, 1.0);
-                self.fare_olayi(nx, ny,
-                    if ekran_t.drag_started() { 1 } else if ekran_t.dragged() { 2 } else { 3 });
+                self.fare_olayi(
+                    nx,
+                    ny,
+                    if ekran_t.drag_started() {
+                        1
+                    } else if ekran_t.dragged() {
+                        2
+                    } else {
+                        3
+                    },
+                );
             }
         }
-        let p = ui.painter();
-        p.rect_filled(ekran, 10.0, egui::Color32::from_rgb(8, 9, 12));
-        p.rect_stroke(
-            ekran,
-            10.0,
-            egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(212, 175, 55, 60)),
-        );
-        kose_aksani(p, ekran.shrink(9.0), 16.0, egui::Color32::from_rgba_unmultiplied(212, 175, 55, 150));
-        if self.bagli {
+
+        if !self.bagli {
+            // baglanti yokken tek satir bilgi (buton yok)
             p.text(
                 ekran.center(),
                 egui::Align2::CENTER_CENTER,
-                "karsi ekran burada gorunur",
-                egui::FontId::proportional(13.5),
-                SOLUK,
-            );
-        } else {
-            p.text(
-                ekran.center() - egui::vec2(0.0, 10.0),
-                egui::Align2::CENTER_CENTER,
                 "baglanti yok",
-                egui::FontId::proportional(15.0),
-                SOLUK,
-            );
-            p.text(
-                ekran.center() + egui::vec2(0.0, 14.0),
-                egui::Align2::CENTER_CENTER,
-                "Cihazlar sekmesinden karsi cihazin kodunu gir",
-                egui::FontId::proportional(11.5),
+                egui::FontId::proportional(14.0),
                 SOLUK,
             );
         }
-
     }
 
     /// Ayarlar ekrani.
@@ -1657,10 +1634,6 @@ impl Ana {
                 }
                 if ui.button("Dosyalar").clicked() {
                     self.ekran = Ekran::Dosyalar;
-                    ui.close_menu();
-                }
-                if ui.button("Uzak Kontrol").clicked() {
-                    self.ekran = Ekran::Pano;
                     ui.close_menu();
                 }
                 if ui.button("Ayarlar").clicked() {
