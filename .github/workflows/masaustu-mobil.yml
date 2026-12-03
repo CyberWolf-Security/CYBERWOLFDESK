@@ -19,7 +19,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Bagimliliklar
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxcb1-dev libxdo-dev libx11-dev libssl-dev pkg-config
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pkg-config libgtk-3-dev libxcb1-dev libxcb-randr0-dev \
+            libxcb-shm0-dev libxcb-xfixes0-dev libxdo-dev libpipewire-0.3-dev libspa-0.2-dev \
+            libdbus-1-dev libssl-dev libwayland-dev libegl1-mesa-dev libgbm-dev libdrm-dev
       - name: Cekirdek
         working-directory: core
         run: cargo check --message-format=short
@@ -148,6 +152,17 @@ jobs:
           echo "SINIF=$(find out -name '*.class' | wc -l)"
           find out -name '*.class' | head -5
 
+      - name: Imza anahtari hazirla
+        run: |
+          if [ ! -f android/cwdesk.jks ]; then
+            echo "keystore yok, uretiliyor"
+            keytool -genkeypair -v -keystore android/cwdesk.jks \
+              -alias cwdesk -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass cwdesk2026 -keypass cwdesk2026 \
+              -dname "CN=CYBERWOLF, O=CYBERWOLF SECURITY, C=TR"
+          fi
+          keytool -list -keystore android/cwdesk.jks -storepass cwdesk2026 | tail -3
+
       - name: APK paketle + imzala
         run: |
           set -e
@@ -234,7 +249,8 @@ jobs:
 
       - name: XcodeGen
         run: |
-          brew install xcodegen --quiet || true
+          command -v xcodegen >/dev/null || brew install xcodegen
+          command -v xcodegen >/dev/null || { echo "HATA: xcodegen kurulamadi"; exit 1; }
           cd ios && xcodegen generate
           ls -d *.xcodeproj
 
