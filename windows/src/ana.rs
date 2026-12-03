@@ -949,52 +949,39 @@ impl Ana {
             egui::Frame::none()
                 .fill(KART)
                 .rounding(egui::Rounding::same(10.0))
-                .inner_margin(egui::Margin::same(14.0))
+                .inner_margin(egui::Margin::same(16.0))
                 .show(ui, |ui| {
+                    ui.label(egui::RichText::new("KARSI CIHAZIN KODU").color(SOLUK).size(8.5));
+                    ui.add_space(5.0);
                     ui.horizontal(|ui| {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.yeni_ad)
-                                .hint_text("ad")
-                                .desired_width(110.0),
-                        );
-                        ui.add(
+                        let y = ui.add(
                             egui::TextEdit::singleline(&mut self.yeni_adres)
-                                .hint_text("adres")
-                                .desired_width(160.0),
+                                .hint_text("ornek: KGL2X7")
+                                .desired_width(190.0)
+                                .font(egui::TextStyle::Monospace),
                         );
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.yeni_port)
-                                .hint_text("port")
-                                .desired_width(66.0),
-                        );
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.yeni_pin)
-                                .hint_text("PIN")
-                                .desired_width(96.0),
-                        );
-                        if ui.add(duz_buton("Ekle", ALTIN, 64.0)).clicked() {
-                            let port = self.yeni_port.trim().parse().unwrap_or(7777);
-                            if !self.yeni_ad.trim().is_empty()
-                                && !self.yeni_adres.trim().is_empty()
-                            {
+                        let gir = y.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        if ui.add(ana_buton("Ekle", 92.0)).clicked() || gir {
+                            let kod = self.yeni_adres.trim().to_uppercase();
+                            if kod.len() >= 4 {
                                 self.kayit.cihazlar.push(Cihaz {
-                                    ad: self.yeni_ad.trim().to_string(),
-                                    host: self.yeni_adres.trim().to_string(),
-                                    port,
-                                    pin: self.yeni_pin.trim().to_string(),
+                                    ad: format!("Cihaz {kod}"),
+                                    host: kod.clone(),
+                                    port: 7777,
+                                    pin: kod.clone(),
                                     cevrimici: false,
                                 });
                                 self.kayit.kaydet();
-                                self.yeni_ad.clear();
                                 self.yeni_adres.clear();
-                                self.yeni_pin.clear();
+                                self.ekle_acik = false;
                                 self.durum = "cihaz eklendi".into();
                                 self.durum_iyi = true;
                             } else {
-                                self.durum = "ad ve adres gerekli".into();
+                                self.durum = "kod en az 4 karakter".into();
                                 self.durum_iyi = false;
                             }
                         }
+                        ui.label(egui::RichText::new("adres/port gerekmez").color(SOLUK).size(9.0));
                     });
                 });
         }
@@ -1013,22 +1000,20 @@ impl Ana {
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.kod)
-                    .hint_text("KOD")
-                    .desired_width(100.0)
-                    .char_limit(6),
+                    .hint_text("KARSI CIHAZIN KODU")
+                    .desired_width(210.0)
+                    .char_limit(12)
+                    .font(egui::TextStyle::Monospace),
             );
-            ui.add(
-                egui::TextEdit::singleline(&mut self.adres)
-                    .hint_text("adres (ip veya relay)")
-                    .desired_width(220.0),
-            );
-            if ui.add(ana_buton("Baglan", 84.0)).clicked() {
-                let (h, k) = (self.adres.clone(), self.kod.clone());
-                if h.trim().is_empty() {
-                    self.durum = "adres bos".into();
-                    self.durum_iyi = false;
+            if ui.add(ana_buton("Baglan", 96.0)).clicked() {
+                // adres alanina gerek yok: kod ayni zamanda relay anahtari
+                let k = self.kod.trim().to_uppercase();
+                self.kod = k.clone();
+                if k.len() >= 4 {
+                    self.baglan_ayri(&k, 7777, &k);
                 } else {
-                    self.baglan_ayri(&h, 7777, &k);
+                    self.durum = "kod en az 4 karakter".into();
+                    self.durum_iyi = false;
                 }
             }
             let q = if self.qr_acik { "QR gizle" } else { "QR" };
