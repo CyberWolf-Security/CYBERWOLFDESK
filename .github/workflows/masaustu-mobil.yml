@@ -276,3 +276,43 @@ jobs:
           name: CYBERWOLFDESK-ios-ipa
           path: cwdesk.ipa
           if-no-files-found: warn
+
+  # ------------------------------------------------------------
+  # macOS: Rust binary + .app paketi (imzasiz, ad-hoc)
+  # ------------------------------------------------------------
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Derle
+        working-directory: macos
+        run: |
+          cargo build --release
+          ls -lh target/release/cwdesk
+          file target/release/cwdesk
+
+      - name: .app paketle
+        working-directory: macos
+        run: |
+          set -e
+          mkdir -p ../cikti/macos
+          cp target/release/cwdesk ../cikti/macos/cwdesk
+          APP=../cikti/macos/CYBERWOLFDESK.app
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp target/release/cwdesk "$APP/Contents/MacOS/cwdesk"
+          cp res/cwdesk.icns "$APP/Contents/Resources/" 2>/dev/null || true
+          cp Info.plist "$APP/Contents/Info.plist"
+          chmod +x "$APP/Contents/MacOS/cwdesk"
+          codesign --force --deep --sign - "$APP" 2>&1 | tail -3 || echo "ad-hoc imza atlandi"
+          ls -R "$APP" | head -12
+          cd ../cikti/macos && zip -qry CYBERWOLFDESK-macos.zip cwdesk CYBERWOLFDESK.app
+          ls -lh CYBERWOLFDESK-macos.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CYBERWOLFDESK-macos
+          path: cikti/macos/
+          if-no-files-found: error
