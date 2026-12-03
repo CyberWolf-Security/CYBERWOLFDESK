@@ -269,47 +269,56 @@ pub struct Kayit {
     pub kendi_ad: String,
 }
 
-/// Pencere dugmeleri: kucult · tam ekran · kapat (sag ust kose, her zaman gorunur).
-fn pencere_dugmeleri(ctx: &egui::Context) {
-    egui::Area::new(egui::Id::new("pencere-dugmeleri"))
-        .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-8.0, -8.0))
-        .order(egui::Order::Foreground)
-        .show(ctx, |ui| {
+/// Tam ekran ust seridi: solda marka, sagda kucult/kapat. Her zaman gorunur.
+fn tam_ekran_seridi(ctx: &egui::Context, tam: bool) {
+    if !tam {
+        return;
+    }
+    egui::TopBottomPanel::top("tam-serit")
+        .exact_height(34.0)
+        .frame(
             egui::Frame::none()
-                .fill(egui::Color32::from_rgba_unmultiplied(13, 14, 18, 235))
-                .rounding(egui::Rounding::same(8.0))
-                .inner_margin(egui::Margin::symmetric(6.0, 4.0))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        let tam = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    egui::RichText::new(if tam { "kucult" } else { "tam ekran" })
-                                        .color(SOLUK)
-                                        .size(11.0),
-                                )
-                                .fill(egui::Color32::from_rgb(20, 22, 27))
-                                .rounding(egui::Rounding::same(6.0)),
+                .fill(egui::Color32::from_rgb(13, 14, 18))
+                .inner_margin(egui::Margin::symmetric(14.0, 5.0)),
+        )
+        .show(ctx, |ui| {
+            ui.horizontal_centered(|ui| {
+                ui.label(
+                    egui::RichText::new("CYBERWOLFDESK")
+                        .color(ALTIN)
+                        .size(13.0)
+                        .strong(),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new("KAPAT").color(egui::Color32::WHITE).size(12.0),
                             )
-                            .clicked()
-                        {
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!tam));
-                        }
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    egui::RichText::new("kapat").color(KIRMIZI).size(11.0),
-                                )
-                                .fill(egui::Color32::from_rgb(20, 22, 27))
-                                .rounding(egui::Rounding::same(6.0)),
+                            .fill(egui::Color32::from_rgb(160, 52, 52))
+                            .rounding(egui::Rounding::same(6.0))
+                            .min_size(egui::vec2(78.0, 24.0)),
+                        )
+                        .clicked()
+                    {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                    ui.add_space(6.0);
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new("KUCULT").color(METIN).size(12.0),
                             )
-                            .clicked()
-                        {
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                        }
-                    });
+                            .fill(egui::Color32::from_rgb(26, 28, 34))
+                            .rounding(egui::Rounding::same(6.0))
+                            .min_size(egui::vec2(84.0, 24.0)),
+                        )
+                        .clicked()
+                    {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+                    }
                 });
+            });
         });
 }
 
@@ -715,8 +724,9 @@ impl Ana {
 
 impl eframe::App for Ana {
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
-        // sag ust pencere dugmeleri (tam ekrandan cikis)
-        pencere_dugmeleri(ctx);
+        // tam ekran ust seridi (kucult / kapat)
+        let tam_mi = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+        tam_ekran_seridi(ctx, tam_mi);
         // Esc -> tam ekrandan cik
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
