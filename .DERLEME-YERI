@@ -1,0 +1,4 @@
+DERLEME YERI: GitHub Actions (masaustu-mobil.yml)
+KALI'DE DERLEME YASAK - cargo build calistirma
+NETCUP'TA DERLEME YAPILMAZ - sadece site baristirma
+Kaynak: git push origin main -> Actions tetikle -> artifact indir

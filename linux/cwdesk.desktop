@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.1
+Name=CYBERWOLF DESK
+Name[tr]=CYBERWOLF DESK
+GenericName=Uzak Masaustu
+Comment=P2P uctan uca sifreli uzak masaustu
+Comment[tr]=P2P uctan uca sifreli uzak masaustu
+Exec=cwdesk
+Icon=cwdesk
+Terminal=false
+StartupNotify=true
+Categories=Network;RemoteAccess;
+Keywords=remote;desktop;uzak;masaustu;cyberwolf;
