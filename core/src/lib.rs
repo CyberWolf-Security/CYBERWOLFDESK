@@ -7,8 +7,10 @@
 //! - `komut`    : fare/klavye komut modeli (JSON)
 //! - `relay`    : NAT koprusu (oda eslestirme)
 //! - `istemci`  : relay istemcisi (oda=kod, sifreli komut kanali)
+//! - `host`     : gelen komutlari uygular (fare/klavye) + ekran JPEG
 //! - `upnp`     : modemde otomatik port acma
 
+pub mod host;
 pub mod istemci;
 pub mod kripto;
 pub mod komut;
