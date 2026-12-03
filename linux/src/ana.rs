@@ -2108,10 +2108,19 @@ impl Ana {
         ui.add_space(14.0);
         ui.horizontal(|ui| {
             if self.google.giris_var() {
-                if ui.add(duz_buton("cikis yap", KIRMIZI, 120.0)).clicked() {
+                // OTURUMU KAPAT: token + mail silinir, giris ekranina doner
+                if ui.add(duz_buton("oturumu kapat", KIRMIZI, 140.0)).clicked() {
                     self.google.id_token.clear();
                     self.google.email.clear();
                     self.google.kaydet();
+                    self.durum = "oturum kapatildi".into();
+                    self.ekran = Ekran::Giris;
+                }
+                // OTURUMU KALDIR: kayitli hesap dosyasi tamamen silinir
+                if ui.add(duz_buton("oturumu kaldir", egui::Color32::from_rgb(150, 40, 40), 140.0)).clicked() {
+                    self.google = GoogleAyar::varsayilan();
+                    google::ayar_sil();
+                    self.durum = "oturum kaldirildi (kayitli hesap silindi)".into();
                     self.ekran = Ekran::Giris;
                 }
             } else if ui.add(ana_buton("Google ile giris", 170.0)).clicked() {

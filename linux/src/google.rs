@@ -56,6 +56,11 @@ fn ayar_yolu() -> PathBuf {
     d.join("google.json")
 }
 
+/// Kayitli hesap dosyasini sil (oturumu kaldir).
+pub fn ayar_sil() {
+    let _ = std::fs::remove_file(ayar_yolu());
+}
+
 impl GoogleAyar {
     pub fn yukle() -> Self {
         let mut a: Self = std::fs::read_to_string(ayar_yolu())
@@ -85,6 +90,17 @@ impl GoogleAyar {
         self.kaydet();
     }
 
+    /// Varsayilan (temiz) ayar: gömülü istemci kimligi ile, oturum yok.
+    pub fn varsayilan() -> Self {
+        Self {
+            client_id: VARSAYILAN_CLIENT_ID.to_string(),
+            client_secret: varsayilan_secret(),
+            id_token: String::new(),
+            email: String::new(),
+            ..Default::default()
+        }
+    }
+
     pub fn giris_var(&self) -> bool {
         !self.id_token.is_empty()
     }
@@ -93,7 +109,7 @@ impl GoogleAyar {
     pub fn yetki_url(&self, durum: &str) -> String {
         let yonlendirme = format!("http://127.0.0.1:{GERI_PORT}");
         format!(
-            "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=code&scope=openid%20email%20profile&access_type=offline&prompt=select_account&state={}",
+            "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=code&scope=openid%20email%20profile&access_type=offline&prompt=select_account%20consent&max_age=0&state={}",
             url_kodla(&self.client_id),
             url_kodla(&yonlendirme),
             url_kodla(durum)
