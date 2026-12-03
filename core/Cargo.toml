@@ -21,7 +21,6 @@ default = ["upnp", "girdi"]
 girdi = ["dep:enigo"]
 # UPnP otomatik port acma
 upnp = ["dep:igd"]
-arboard = ["dep:arboard"]
 
 [dependencies.enigo]
 version = "0.2"
