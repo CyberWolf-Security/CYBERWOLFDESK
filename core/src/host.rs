@@ -14,6 +14,10 @@ pub struct Host {
     kalite: u8,
     monitor: Option<xcap::Monitor>,
     gizli: bool,
+    /// Mobil terminal: son komutun ciktisi (istemci `terminal_son_al()` ile ceker)
+    terminal_son: Option<String>,
+    /// Oyun kolu: bir onceki dugme maskesi (yalniz degisenler uygulanir)
+    kol_dugme: u32,
 }
 
 impl Host {
@@ -27,7 +31,14 @@ impl Host {
             monitor: None,
             gizli: false,
             kalite: 45,
+            terminal_son: None,
+            kol_dugme: 0,
         })
+    }
+
+    /// Mobil terminal: bekleyen ciktiyi alir (bir kez).
+    pub fn terminal_son_al(&mut self) -> Option<String> {
+        self.terminal_son.take()
     }
 
     pub fn kalite_ayarla(&mut self, k: u8) {
@@ -36,6 +47,69 @@ impl Host {
 
     /// Karsidan gelen komutu uygular.
     pub fn uygula(&mut self, k: &Komut) {
+        // MOBIL TERMINAL: uzak kabukta komut calistir.
+        // Guvenlik: bu kanal yalnizca PIN + AEAD sifreli oturumda acilir;
+        // komut host kullanicisinin yetkisiyle calisir (tam RCE).
+        if let Komut::Terminal { komut } = k {
+            const SINIR: usize = 64 * 1024;
+            let cikti = match std::process::Command::new("sh")
+                .arg("-c")
+                .arg(komut)
+                .output()
+            {
+                Ok(o) => {
+                    let mut v = String::from_utf8_lossy(&o.stdout).to_string();
+                    let hata = String::from_utf8_lossy(&o.stderr);
+                    if !hata.is_empty() {
+                        v.push_str("\n[stderr] ");
+                        v.push_str(&hata);
+                    }
+                    if v.is_empty() {
+                        v = format!("(cikti yok, kod {})", o.status.code().unwrap_or(-1));
+                    }
+                    v
+                }
+                Err(e) => format!("calistirilamadi: {e}"),
+            };
+            self.terminal_son = Some(if cikti.len() > SINIR {
+                let mut c = cikti;
+                c.truncate(SINIR);
+                c.push_str("\n...(kirpildi)");
+                c
+            } else {
+                cikti
+            });
+            return;
+        }
+
+        // OYUN KOLU: eksen[0..2]=sol x/y, eksen[2..4]=sag x/y; dugme bit maskesi
+        if let Komut::Kol { eksen, dugme, titre } = k {
+            let (ex, ey) = (eksen[0], eksen[1]);
+            // olu bolge: titremeyi engelle
+            if ex.abs() > 0.08 || ey.abs() > 0.08 {
+                if let Ok((gw, gh)) = self.boyut() {
+                    let adim_x = (ex as f64 * gw as f64 * 0.012) as i32;
+                    let adim_y = (ey as f64 * gh as f64 * 0.012) as i32;
+                    if adim_x != 0 || adim_y != 0 {
+                        let _ = self.enigo.move_mouse(adim_x, adim_y, enigo::Coordinate::Rel);
+                    }
+                }
+            }
+            // dugme gecisleri (bit0 = A/sol tik, bit1 = B/sag tik)
+            let degisen = self.kol_dugme ^ dugme;
+            if degisen & 1 != 0 {
+                let yon = if dugme & 1 != 0 { enigo::Direction::Press } else { enigo::Direction::Release };
+                let _ = self.enigo.button(enigo::Button::Left, yon);
+            }
+            if degisen & 2 != 0 {
+                let yon = if dugme & 2 != 0 { enigo::Direction::Press } else { enigo::Direction::Release };
+                let _ = self.enigo.button(enigo::Button::Right, yon);
+            }
+            let _ = titre; // titresim: platform destegi eklenince baglanacak
+            self.kol_dugme = *dugme;
+            return;
+        }
+
         // gizlilik modu ve monitor secimi fare/klavye komutu degil
         if let Komut::Gizlilik { acik } = k {
             self.gizli = *acik;

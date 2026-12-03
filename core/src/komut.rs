@@ -36,13 +36,28 @@ pub enum Komut {
     #[serde(rename = "y")]
     Yaz { s: String },
 
-    /// Baglanti kontrolu
-    #[serde(rename = "p")]
+    /// Baglanti kontrolu (tag "g": "p" Gizlilik ile cakisiyordu)
+    #[serde(rename = "g")]
     Ping { ts: u64 },
 
     /// Ekran boyutu bildirimi (sunucu -> istemci yonunde kullanilir)
     #[serde(rename = "b")]
     Boyut { w: u32, h: u32 },
+
+    /// Mobil terminal: uzak kabukta komut calistir (RCE — PIN + AEAD sart)
+    #[serde(rename = "x")]
+    Terminal { komut: String },
+
+    /// Oyun kontrolcusu: analog eksenler (sol x/y, sag x/y), dugme maskesi, titresim
+    #[serde(rename = "o")]
+    Kol {
+        /// sol_x, sol_y, sag_x, sag_y — her biri -1.0..1.0
+        eksen: [f32; 4],
+        /// basili dugmelerin bit maskesi
+        dugme: u32,
+        /// titresim siddeti 0..65535
+        titre: u16,
+    },
 }
 
 impl Komut {
@@ -50,6 +65,25 @@ impl Komut {
         Komut::Hareket {
             x: x.clamp(0.0, 1.0),
             y: y.clamp(0.0, 1.0),
+        }
+    }
+
+    /// Mobil terminal komutu
+    pub fn terminal(komut: impl Into<String>) -> Self {
+        Komut::Terminal { komut: komut.into() }
+    }
+
+    /// Oyun kolu durumu
+    pub fn kol(eksen: [f32; 4], dugme: u32, titre: u16) -> Self {
+        Komut::Kol {
+            eksen: [
+                eksen[0].clamp(-1.0, 1.0),
+                eksen[1].clamp(-1.0, 1.0),
+                eksen[2].clamp(-1.0, 1.0),
+                eksen[3].clamp(-1.0, 1.0),
+            ],
+            dugme,
+            titre,
         }
     }
 
