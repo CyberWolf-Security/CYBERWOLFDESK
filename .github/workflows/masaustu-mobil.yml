@@ -92,6 +92,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi
@@ -117,11 +122,11 @@ jobs:
           M=https://repo1.maven.org/maven2
           mkdir -p /tmp/kotlinc && cd /tmp/kotlinc
           for u in \
-            $M/org/jetbrains/kotlin/kotlin-compiler-embeddable/1.9.10/kotlin-compiler-embeddable-1.9.10.jar \
-            $M/org/jetbrains/kotlin/kotlin-stdlib/1.9.10/kotlin-stdlib-1.9.10.jar \
-            $M/org/jetbrains/kotlin/kotlin-reflect/1.9.10/kotlin-reflect-1.9.10.jar \
-            $M/org/jetbrains/kotlin/kotlin-script-runtime/1.9.10/kotlin-script-runtime-1.9.10.jar \
-            $M/org/jetbrains/kotlin/kotlin-daemon-embeddable/1.9.10/kotlin-daemon-embeddable-1.9.10.jar \
+            $M/org/jetbrains/kotlin/kotlin-compiler-embeddable/2.0.21/kotlin-compiler-embeddable-2.0.21.jar \
+            $M/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.jar \
+            $M/org/jetbrains/kotlin/kotlin-reflect/2.0.21/kotlin-reflect-2.0.21.jar \
+            $M/org/jetbrains/kotlin/kotlin-script-runtime/2.0.21/kotlin-script-runtime-2.0.21.jar \
+            $M/org/jetbrains/kotlin/kotlin-daemon-embeddable/2.0.21/kotlin-daemon-embeddable-2.0.21.jar \
             $M/org/jetbrains/intellij/deps/trove4j/1.0.20200330/trove4j-1.0.20200330.jar \
             $M/org/jetbrains/annotations/13.0/annotations-13.0.jar ; do
             curl -sL --max-time 300 -O "$u" || echo "HATA $u"
@@ -144,7 +149,7 @@ jobs:
           cd android
           mkdir -p out
           java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
-            -classpath $AJ:$K/kotlin-stdlib-1.9.10.jar \
+            -classpath $AJ:$K/kotlin-stdlib-2.0.21.jar \
             -jvm-target 1.8 -nowarn -d out $(find src/java -name '*.kt')
           echo "SINIF=$(find out -name '*.class' | wc -l)"
           find out -name '*.class' | head -5
@@ -161,7 +166,7 @@ jobs:
           # 1) Kotlin siniflari -> dex
           mkdir -p apk/dex
           $BT/d8 --release --lib $AJ --min-api 21 --output apk/dex \
-            $(find android/out -name '*.class') $K/kotlin-stdlib-1.9.10.jar
+            $(find android/out -name '*.class') $K/kotlin-stdlib-2.0.21.jar
           ls -lh apk/dex/classes.dex
 
           # 2) kaynaklar + manifest -> temel APK
