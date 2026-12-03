@@ -344,6 +344,7 @@ pub struct Ana {
     // --- pano paylasimi ---
     pano_metni: String,
     pano_gelen: String,
+    logo: Option<egui::TextureHandle>,
 }
 
 /// Aktarim kuyrugundaki tek dosya.
@@ -370,14 +371,42 @@ fn boyut_yazi(b: u64) -> String {
     }
 }
 
+/// Gomulu kurt logosu (96x96 RGBA, assets/kurt96.rgba).
+static LOGO_RGBA: &[u8] = include_bytes!("../assets/kurt96.rgba");
+
+fn logo_yukle(ctx: &egui::Context) -> Option<egui::TextureHandle> {
+    if LOGO_RGBA.len() != 96 * 96 * 4 {
+        return None;
+    }
+    let renk: Vec<egui::Color32> = LOGO_RGBA
+        .chunks_exact(4)
+        .map(|c| egui::Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]))
+        .collect();
+    let gorsel = egui::ColorImage {
+        size: [96, 96],
+        pixels: renk,
+    };
+    Some(ctx.load_texture("kurt", gorsel, egui::TextureOptions::LINEAR))
+}
+
 impl Ana {
     pub fn yeni() -> Self {
         let google = GoogleAyar::yukle();
-        let ekran = if google.giris_var() {
+        let mut ekran = if google.giris_var() {
             Ekran::Cihazlar
         } else {
             Ekran::Giris
         };
+        // test/otomasyon: CW_EKRAN=dosya|pano|ayarlar|cikis
+        if let Ok(e) = std::env::var("CW_EKRAN") {
+            ekran = match e.as_str() {
+                "dosya" => Ekran::Dosyalar,
+                "pano" => Ekran::Pano,
+                "ayarlar" => Ekran::Ayarlar,
+                "cihaz" => Ekran::Cihazlar,
+                _ => Ekran::Giris,
+            };
+        }
         Self {
             ekran,
             sekme: Sekme::Benim,
@@ -399,6 +428,7 @@ impl Ana {
             dosyalar: Vec::new(),
             pano_metni: String::new(),
             pano_gelen: String::new(),
+            logo: None,
         }
     }
 
@@ -459,6 +489,9 @@ impl Ana {
 
 impl eframe::App for Ana {
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
+        if self.logo.is_none() {
+            self.logo = logo_yukle(ctx);
+        }
         // callback geldi mi (yoklama, bloklamaz)
         if self.giris_bekliyor {
             if let Some(kod) = google::kod_bekle(0) {
@@ -566,6 +599,11 @@ impl eframe::App for Ana {
                 });
             });
 
+        // ---------------- menu cubugu ----------------
+        egui::TopBottomPanel::top("cyberwolf-menu")
+            .frame(egui::Frame::none().fill(YUZEY).inner_margin(egui::Margin::symmetric(10.0, 5.0)))
+            .show(ctx, |ui| self.menu_ekle(ui));
+
         // ---------------- sol dikey menu ----------------
         if self.ekran != Ekran::Giris {
             egui::SidePanel::left("cyberwolf-yan")
@@ -625,13 +663,13 @@ impl Ana {
         );
         p.rect_filled(am, 24.0, egui::Color32::from_rgba_unmultiplied(212, 175, 55, 22));
         p.rect_stroke(am, 24.0, egui::Stroke::new(1.6, ALTIN));
-        p.text(
-            am.center(),
-            egui::Align2::CENTER_CENTER,
-            "W",
-            egui::FontId::proportional(46.0),
-            ALTIN,
-        );
+        if let Some(t) = &self.logo {
+            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+            p.image(t.id(), am.shrink(14.0), uv, egui::Color32::WHITE);
+        } else {
+            p.text(am.center(), egui::Align2::CENTER_CENTER, "W",
+                   egui::FontId::proportional(46.0), ALTIN);
+        }
         p.text(
             egui::pos2(sol.center().x, am.bottom() + 34.0),
             egui::Align2::CENTER_CENTER,
@@ -733,6 +771,22 @@ impl Ana {
             egui::Color32::from_rgba_unmultiplied(212, 175, 55, 70)));
         p.text(kb.center(), egui::Align2::CENTER_CENTER, &self.kayit.kendi_kod,
                egui::FontId::monospace(22.0), ALTIN);
+
+        // QR kod (cihaz kodu)
+        ui.add_space(14.0);
+        if self.qr_doku.is_none() {
+            let k = format!("cwdesk://{}", self.kayit.kendi_kod);
+            self.qr_doku = qr_doku(ui.ctx(), &k, "cihazqr");
+        }
+        if let Some(t) = &self.qr_doku {
+            let (q, _) = ui.allocate_exact_size(egui::vec2(112.0, 112.0), egui::Sense::hover());
+            let pp = ui.painter();
+            pp.rect_filled(q.expand(6.0), 10.0, egui::Color32::from_rgb(245, 246, 248));
+            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+            pp.image(t.id(), q, uv, egui::Color32::WHITE);
+        } else {
+            ui.label(egui::RichText::new("QR olusturulamadi").color(SOLUK).size(9.0));
+        }
 
         if self.google.client_id.trim().is_empty() {
             ui.add_space(12.0);
@@ -1110,8 +1164,13 @@ impl Ana {
         let p = ui.painter();
         p.rect_filled(r, 12.0, egui::Color32::from_rgba_unmultiplied(212, 175, 55, 26));
         p.rect_stroke(r, 12.0, egui::Stroke::new(1.4, ALTIN));
-        p.text(r.center(), egui::Align2::CENTER_CENTER, "W",
-            egui::FontId::proportional(22.0), ALTIN);
+        if let Some(t) = &self.logo {
+            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+            p.image(t.id(), r.shrink(7.0), uv, egui::Color32::WHITE);
+        } else {
+            p.text(r.center(), egui::Align2::CENTER_CENTER, "W",
+                egui::FontId::proportional(22.0), ALTIN);
+        }
 
         ui.add_space(12.0);
         ui.label(egui::RichText::new("CYBERWOLF").color(METIN).size(15.0).strong());
@@ -1367,4 +1426,73 @@ fn satir(ui: &mut egui::Ui, ad: &str, deger: String) {
         });
     });
     ui.add_space(7.0);
+}
+
+
+impl Ana {
+    /// Ust menu cubugu (Dosya / Cihaz / Gorunum / Yardim).
+    fn menu_ekle(&mut self, ui: &mut egui::Ui) {
+        egui::menu::bar(ui, |ui| {
+            ui.menu_button("Dosya", |ui| {
+                if ui.button("Yeni baglanti").clicked() {
+                    self.ekran = Ekran::Cihazlar;
+                    ui.close_menu();
+                }
+                if ui.button("Dosya gonder").clicked() {
+                    self.ekran = Ekran::Dosyalar;
+                    ui.close_menu();
+                }
+                ui.separator();
+                if ui.button("Cikis").clicked() {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            });
+            ui.menu_button("Cihaz", |ui| {
+                if ui.button("Cihazlarim").clicked() {
+                    self.ekran = Ekran::Cihazlar;
+                    ui.close_menu();
+                }
+                if ui.button("Cihaz ekle").clicked() {
+                    self.ekran = Ekran::Cihazlar;
+                    self.ekle_acik = true;
+                    ui.close_menu();
+                }
+                if ui.button("Kendi kodumu goster").clicked() {
+                    self.ekran = Ekran::Cihazlar;
+                    self.qr_acik = true;
+                    ui.close_menu();
+                }
+            });
+            ui.menu_button("Gorunum", |ui| {
+                if ui.button("Cihazlar").clicked() {
+                    self.ekran = Ekran::Cihazlar;
+                    ui.close_menu();
+                }
+                if ui.button("Dosyalar").clicked() {
+                    self.ekran = Ekran::Dosyalar;
+                    ui.close_menu();
+                }
+                if ui.button("Pano").clicked() {
+                    self.ekran = Ekran::Pano;
+                    ui.close_menu();
+                }
+                if ui.button("Ayarlar").clicked() {
+                    self.ekran = Ekran::Ayarlar;
+                    ui.close_menu();
+                }
+            });
+            ui.menu_button("Yardim", |ui| {
+                ui.label(egui::RichText::new("CYBERWOLF DESK").color(ALTIN).size(11.0));
+                ui.label(egui::RichText::new(format!("surum {}", cwdesk_core::SURUM)).color(SOLUK).size(9.5));
+                ui.separator();
+                ui.hyperlink_to("cyberwolfsec.com", "https://cyberwolfsec.com");
+                ui.label(egui::RichText::new("EKSELANSS MAXTEAM").color(SOLUK).size(9.0));
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(egui::RichText::new(if self.google.giris_var() {
+                    if self.google.email.is_empty() { "bagli".to_string() } else { self.google.email.clone() }
+                } else { "hesapsiz".to_string() }).color(SOLUK).size(9.0));
+            });
+        });
+    }
 }
