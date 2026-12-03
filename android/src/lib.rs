@@ -207,7 +207,7 @@ mod jni_sarmal {
     /// MainActivity.cwdeskPinAnahtar(pin: String): String
     #[no_mangle]
     pub extern "system" fn Java_sec_cyberwolf_desk_MainActivity_cwdeskPinAnahtar(
-        env: JNIEnv,
+        mut env: JNIEnv,
         _nesne: JObject,
         pin: JString,
     ) -> jstring {
