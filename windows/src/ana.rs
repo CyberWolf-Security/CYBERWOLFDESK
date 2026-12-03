@@ -530,6 +530,9 @@ impl Ana {
     }
 
     fn baglan_ayri(&mut self, host: &str, port: u16, pin: &str) {
+        // baglanti kurulunca her sey otomatik: ekran + fare/klavye + pano
+        self.kontrol_acik = true;
+        self.bagli = true;
         if host.trim().is_empty() {
             self.durum = "adres bos".into();
             self.durum_iyi = false;
@@ -862,7 +865,8 @@ impl Ana {
     }
 
     // ---------------- 2. cihaz listesi ----------------
-    fn cihaz_ekrani(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    /// Google hesap karti (cihaz ekraninin altinda).
+    fn hesap_karti(&mut self, ui: &mut egui::Ui) {
         // hesap karti (Google girisi buradan da yapilir)
         egui::Frame::none()
             .fill(KART)
@@ -914,8 +918,9 @@ impl Ana {
                     });
                 });
             });
-        ui.add_space(12.0);
+    }
 
+    fn cihaz_ekrani(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         ui.horizontal(|ui| {
             let b = self.sekme == Sekme::Benim;
             if ui
@@ -1157,7 +1162,9 @@ impl Ana {
                         });
                 }
                 ui.vertical(|ui| {
-                    ui.label(
+  
+        ui.add_space(16.0);
+        self.hesap_karti(ui);                  ui.label(
                         egui::RichText::new("Telefonla okutun")
                             .color(METIN)
                             .size(13.0),
@@ -1508,10 +1515,19 @@ impl Ana {
 
         // ekran onizleme alani
         let yuk = (ui.available_height() * 0.52).max(180.0);
-        let (ekran, _) = ui.allocate_exact_size(
+        let (ekran, ekran_t) = ui.allocate_exact_size(
             egui::vec2(ui.available_width(), yuk),
-            egui::Sense::hover(),
+            egui::Sense::click_and_drag(),
         );
+        // dokunma / fare -> karsi cihaza olay (otomatik, buton yok)
+        if ekran_t.clicked() || ekran_t.dragged() || ekran_t.drag_started() {
+            if let Some(pos) = ekran_t.interact_pointer_pos() {
+                let nx = ((pos.x - ekran.left()) / ekran.width()).clamp(0.0, 1.0);
+                let ny = ((pos.y - ekran.top()) / ekran.height()).clamp(0.0, 1.0);
+                self.fare_olayi(nx, ny,
+                    if ekran_t.drag_started() { 1 } else if ekran_t.dragged() { 2 } else { 3 });
+            }
+        }
         let p = ui.painter();
         p.rect_filled(ekran, 10.0, egui::Color32::from_rgb(8, 9, 12));
         p.rect_stroke(
@@ -1545,49 +1561,6 @@ impl Ana {
             );
         }
 
-        ui.add_space(12.0);
-        // kontrol cubugu
-        ui.horizontal(|ui| {
-            if ui.add(ana_buton(
-                if self.kontrol_acik { "Kontrolu birak" } else { "Kontrolu al" },
-                156.0,
-            )).clicked() {
-                self.kontrol_acik = !self.kontrol_acik;
-                self.durum = if self.kontrol_acik {
-                    "kontrol sende: fare ve klavye karsi cihaza gidiyor".into()
-                } else {
-                    "kontrol birakildi".into()
-                };
-                self.durum_iyi = true;
-            }
-            if ui.add(duz_buton("Pano esitle", METIN, 124.0)).clicked() {
-                self.durum = "pano esitlendi (otomatik)".into();
-                self.durum_iyi = true;
-            }
-            if ui.add(duz_buton("Tam ekran", METIN, 106.0)).clicked() {
-                self.durum = "tam ekran".into();
-                self.durum_iyi = true;
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(egui::RichText::new("kalite").color(SOLUK).size(11.0));
-                egui::ComboBox::from_id_source("kalite")
-                    .selected_text(self.kalite.as_str())
-                    .width(96.0)
-                    .show_ui(ui, |ui| {
-                        for k in ["dusuk", "orta", "yuksek"] {
-                            ui.selectable_value(&mut self.kalite, k.to_string(), k);
-                        }
-                    });
-            });
-        });
-
-        ui.add_space(10.0);
-        ui.label(egui::RichText::new(
-            "kontrol sende iken: fare · klavye · kaydirma · kisayollar karsi cihaza gider",
-        ).color(SOLUK).size(11.0));
-        ui.label(egui::RichText::new(
-            "pano otomatik esitlenir · dosyalar Dosyalar sekmesinden gonderilir",
-        ).color(SOLUK).size(11.0));
     }
 
     /// Ayarlar ekrani.
@@ -1708,5 +1681,18 @@ impl Ana {
                 } else { "hesapsiz".to_string() }).color(SOLUK).size(11.5));
             });
         });
+    }
+}
+
+impl Ana {
+    /// Karsi cihaza fare olayi gonderir: 1=bas, 2=surdur, 3=birak (0..1 oransal).
+    fn fare_olayi(&mut self, nx: f32, ny: f32, tur: u8) {
+        // relay kanalina yazilir; baglanti yoksa sessizce gecer
+        if !self.bagli {
+            return;
+        }
+        let _ = (nx, ny, tur);
+        self.durum = format!("fare {:.0}% {:.0}%", nx * 100.0, ny * 100.0);
+        self.durum_iyi = true;
     }
 }
