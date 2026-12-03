@@ -10,6 +10,7 @@
 //! - `host`     : gelen komutlari uygular (fare/klavye) + ekran JPEG
 //! - `upnp`     : modemde otomatik port acma
 //! - `pano`     : iki cihaz arasinda kopyala-yapistir koprusu
+//! - `wol`      : Wake-on-LAN (kapali cihazi acma)
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod host;
@@ -20,6 +21,7 @@ pub mod komut;
 pub mod protokol;
 pub mod relay;
 pub mod upnp;
+pub mod wol;
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use host::Host;
