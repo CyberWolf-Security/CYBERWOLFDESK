@@ -198,3 +198,73 @@ jobs:
           name: CYBERWOLFDESK-android-apk
           path: android/cwdesk.apk
           if-no-files-found: error
+
+  # ------------------------------------------------------------
+  # iOS: Rust statik kutuphane + SwiftUI -> imzasiz .ipa
+  # macOS runner zorunlu (Xcode)
+  # ------------------------------------------------------------
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: OAuth kimlik bilgilerini yaz (GitHub Secrets)
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          F=ios/Sources/GoogleGiris.swift
+          sed -i '' "s|__CLIENT_ID__|$GOOGLE_CLIENT_ID|g" "$F"
+          sed -i '' "s|__CLIENT_SECRET__|$GOOGLE_CLIENT_SECRET|g" "$F"
+          if grep -q "__CLIENT_ID__" "$F"; then echo "HATA: kimlik yazilamadi"; exit 1; fi
+          echo "kimlik yazildi"
+          F2=android/src/java/sec/cyberwolf/desk/GoogleGiris.kt
+          sed -i '' "s|__CLIENT_ID__|$GOOGLE_CLIENT_ID|g" "$F2" 2>/dev/null || true
+          sed -i '' "s|__CLIENT_SECRET__|$GOOGLE_CLIENT_SECRET|g" "$F2" 2>/dev/null || true
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+
+      - name: Rust statik kutuphane derle
+        working-directory: ios
+        run: |
+          cargo build --release --target aarch64-apple-ios
+          ls -lh target/aarch64-apple-ios/release/libcwdesk_ios.a
+
+      - name: XcodeGen
+        run: |
+          brew install xcodegen --quiet || true
+          cd ios && xcodegen generate
+          ls -d *.xcodeproj
+
+      - name: Xcode build (imzasiz)
+        working-directory: ios
+        run: |
+          xcodebuild -project CYBERWOLFDESK.xcodeproj \
+            -scheme CYBERWOLFDESK \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath /tmp/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            SWIFT_VERSION=5.0 \
+            LIBRARY_SEARCH_PATHS="$(pwd)/target/aarch64-apple-ios/release" \
+            OTHER_LDFLAGS="-lcwdesk_ios" \
+            build 2>&1 | tail -25
+
+      - name: .ipa paketle
+        run: |
+          APP=$(find /tmp/dd/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          echo "APP=$APP"
+          ls -la "$APP" | head -10
+          mkdir -p /tmp/ipa/Payload
+          cp -R "$APP" /tmp/ipa/Payload/
+          cd /tmp/ipa && zip -qry $GITHUB_WORKSPACE/cwdesk.ipa Payload
+          cd $GITHUB_WORKSPACE && ls -lh cwdesk.ipa
+          unzip -l cwdesk.ipa | head -8
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CYBERWOLFDESK-ios-ipa
+          path: cwdesk.ipa
+          if-no-files-found: warn

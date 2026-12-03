@@ -25,6 +25,8 @@ struct ContentView: View {
     @State private var durum = "hazir"
     @State private var iyi = true
     @AppStorage("kendiKod") private var kendiKod = ""
+    @StateObject private var google = GoogleGiris.paylasilan
+    @State private var googleHata = ""
 
     var body: some View {
         ZStack {
@@ -111,6 +113,45 @@ struct ContentView: View {
             alan(baslik: "HEDEF ADRES", ipucu: "ip veya relay", metin: $adres, buyuk: false)
             alan(baslik: "ERISIM KODU", ipucu: "6 karakter", metin: $kod, buyuk: true)
 
+            // --- oturum: Google girisi / hesap ---
+            HStack(spacing: 8) {
+                Image(systemName: google.girisVar ? "person.crop.circle.badge.checkmark" : "person.crop.circle")
+                    .font(.system(size: 12))
+                    .foregroundColor(google.girisVar ? yes : sol)
+                Text(google.girisVar ? "oturum: \(google.eposta)" : "oturum yok")
+                    .font(.system(size: 11))
+                    .foregroundColor(google.girisVar ? yes : sol)
+                    .lineLimit(1)
+                Spacer()
+            }
+            .padding(.top, 2)
+
+            if !googleHata.isEmpty {
+                Text(googleHata)
+                    .font(.system(size: 10))
+                    .foregroundColor(kir)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            Button(action: googleDugme) {
+                HStack(spacing: 7) {
+                    Image(systemName: google.girisVar ? "rectangle.portrait.and.arrow.right" : "g.circle.fill")
+                        .font(.system(size: 13))
+                    Text(google.girisVar ? "OTURUMU KAPAT" : "GOOGLE ILE GIRIS")
+                        .font(.system(size: 12.5, weight: .semibold))
+                }
+                .foregroundColor(google.girisVar ? kir : alt)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 11)
+                .background(yuz2)
+                .cornerRadius(9)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9)
+                        .stroke((google.girisVar ? kir : alt).opacity(0.35), lineWidth: 1)
+                )
+            }
+            .disabled(google.calisiyor)
+
             Button(action: baglan) {
                 Text("BAGLAN")
                     .font(.system(size: 14, weight: .bold))
@@ -168,6 +209,29 @@ struct ContentView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(yuz)
+    }
+
+    /// Google girisi baslatir veya oturumu kapatir.
+    private func googleDugme() {
+        googleHata = ""
+        if google.girisVar {
+            google.oturumKapat()
+            durum = "oturum kapatildi"
+            iyi = true
+            return
+        }
+        durum = "tarayicida onay bekleniyor..."
+        iyi = true
+        google.baslat { eposta, hata in
+            if let hata {
+                googleHata = "giris basarisiz: \(hata)"
+                durum = "giris basarisiz"
+                iyi = false
+            } else if let eposta {
+                durum = "giris tamam: \(eposta)"
+                iyi = true
+            }
+        }
     }
 
     func baglan() {
