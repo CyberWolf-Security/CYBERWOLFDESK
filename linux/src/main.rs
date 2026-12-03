@@ -177,6 +177,7 @@ impl Girdi {
             Komut::Yaz { s } => {
                 let _ = self.enigo.text(&s);
             }
+            _ => {}
         }
     }
 }
@@ -456,10 +457,9 @@ fn sunucu(
                                             // terminal ciktisi varsa istemcilere geri gonder
                                             if let Some(cikti) = g.terminal_son_al() {
                                                 let c = cwdesk_core::Komut::TerminalCikti { s: cikti };
-                                                if let Ok(j) = cwdesk_core::Komut::json(&c) {
-                                                    if let Ok(mut l) = istemciler.lock() {
-                                                        l.retain_mut(|cl| cl.gonder(&j).is_ok());
-                                                    }
+                                                let j = cwdesk_core::Komut::json(&c);
+                                                if let Ok(mut l) = istemciler.lock() {
+                                                    l.retain_mut(|cl| cl.gonder(&j).is_ok());
                                                 }
                                             }
                                         }
