@@ -454,6 +454,7 @@ pub struct Ana {
     oturum_bas: Option<std::time::Instant>,
     kare_sayaci: u32,
     fps_olcum: f32,
+    test_bekle: f64,
 }
 
 /// Aktarim kuyrugundaki tek dosya.
@@ -552,6 +553,7 @@ impl Ana {
             oturum_bas: None,
             kare_sayaci: 0,
             fps_olcum: 0.0,
+            test_bekle: 0.0,
             tray: {
                 let t = crate::tray::TrayDurum::yeni();
                 crate::tray::baslat(t.clone());
@@ -579,17 +581,35 @@ impl Ana {
             loop {
                 match cwdesk_core::Istemci::baglan(&relay, port, &oda, "host") {
                     Ok(mut c) => {
-                        // ekran karelerini gonder
+                        // bloklamasiz: ayni thread'de hem oku hem yaz
+                        let _ = c.bloklama(true);
+                        let mut son = std::time::Instant::now();
                         loop {
-                            if let Ok(j) = h.ekran_jpeg() {
-                                if c.veri(&j).is_err() {
-                                    break;
+                            // 1) karsidan gelen komutlari uygula
+                            match c.komut_al() {
+                                Ok(Some(k)) => {
+                                    h.uygula(&k);
+                                    continue;
                                 }
-                                if let Ok(mut g) = son_kare.lock() {
-                                    *g = Some(j);
+                                Ok(None) => {}
+                                Err(ref e)
+                                    if e.kind() == std::io::ErrorKind::WouldBlock =>
+                                {}
+                                Err(_) => break,
+                            }
+                            // 2) 120 ms'de bir ekran karesi gonder
+                            if son.elapsed().as_millis() >= 120 {
+                                son = std::time::Instant::now();
+                                if let Ok(j) = h.ekran_jpeg() {
+                                    if c.veri(&j).is_err() {
+                                        break;
+                                    }
+                                    if let Ok(mut g) = son_kare.lock() {
+                                        *g = Some(j);
+                                    }
                                 }
                             }
-                            std::thread::sleep(std::time::Duration::from_millis(120));
+                            std::thread::sleep(std::time::Duration::from_millis(8));
                         }
                     }
                     Err(_) => std::thread::sleep(std::time::Duration::from_secs(3)),
@@ -659,7 +679,27 @@ impl eframe::App for Ana {
                 self.fps_olcum = 1.0 / ctx.input(|i| i.stable_dt).max(0.001);
             }
         }
-        if !self.host_basladi {
+        // CW_ODA=<kod> : acilista otomatik baglan (test/gelistirme)
+        if !self.bagli {
+            if let Ok(k) = std::env::var("CW_ODA") {
+                if k.trim().len() >= 4 {
+                    self.baglan_ayri(&k, 7777, &k);
+                }
+            }
+        }
+        // CW_TEST=masaustu : baglandiktan sonra masaustu kisayolunu gonder (test)
+        if self.bagli && std::env::var("CW_TEST").is_ok() {
+            let an = ctx.input(|i| i.time);
+            if self.test_bekle == 0.0 {
+                self.test_bekle = an + 3.0;
+            } else if an > self.test_bekle && an < self.test_bekle + 1.0 {
+                self.test_bekle = an + 999.0;
+                self.tus_gonder("meta+d");
+                self.durum = "test: meta+d gonderildi".into();
+                self.durum_iyi = true;
+            }
+        }
+        if !self.host_basladi && std::env::var("CW_ODA").is_err() {
             self.host_baslat();
         }
         if self.tam_ekran_bekle {

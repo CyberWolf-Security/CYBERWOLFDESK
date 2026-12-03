@@ -65,6 +65,11 @@ impl Istemci {
         Ok(Komut::json_coz(&ham))
     }
 
+    /// Soketi bloklamasiz yapar (tek thread'de oku+yaz icin).
+    pub fn bloklama(&mut self, acik: bool) -> std::io::Result<()> {
+        self.akis.set_nonblocking(acik)
+    }
+
     /// Ham veri gonderir (ekran karesi, dosya parcasi, pano metni).
     pub fn veri(&mut self, govde: &[u8]) -> std::io::Result<()> {
         self.sifre.yaz(&mut self.akis, govde)
