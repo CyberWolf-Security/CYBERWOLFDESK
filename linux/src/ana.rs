@@ -1025,46 +1025,70 @@ impl Ana {
             .max_height(190.0)
             .show(ui, |ui| {
                 for (i, c) in self.kayit.cihazlar.iter().enumerate() {
-                    egui::Frame::none()
-                        .fill(KART)
-                        .rounding(egui::Rounding::same(10.0))
-                        .inner_margin(egui::Margin::symmetric(18.0, 13.0))
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.vertical(|ui| {
-                                    ui.label(
-                                        egui::RichText::new(&c.ad)
-                                            .color(METIN)
-                                            .size(15.0)
-                                            .strong(),
-                                    );
-                                    ui.label(
-                                        egui::RichText::new(format!(
-                                            "{}:{}",
-                                            c.host, c.port
-                                        ))
-                                        .color(SOLUK)
-                                        .size(12.5),
-                                    );
-                                });
-                                ui.with_layout(
-                                    egui::Layout::right_to_left(egui::Align::Center),
-                                    |ui| {
-                                        if ui.add(duz_buton("Kaldir", KIRMIZI, 66.0)).clicked() {
-                                            sil = Some(i);
-                                        }
-                                        ui.add_space(8.0);
-                                        if ui.add(ana_buton("Baglan", 84.0)).clicked() {
-                                            bagla = Some((
-                                                c.host.clone(),
-                                                c.port,
-                                                c.pin.clone(),
-                                            ));
-                                        }
-                                    },
-                                );
-                            });
-                        });
+                    // cihazin kendisi tiklanabilir: tiklayinca baglanir
+                    let (kr, kr_t) = ui.allocate_exact_size(
+                        egui::vec2(ui.available_width(), 58.0),
+                        egui::Sense::click(),
+                    );
+                    let h = ui.ctx().animate_bool(kr_t.id.with("h"), kr_t.hovered());
+                    let pp = ui.painter();
+                    pp.rect_filled(
+                        kr,
+                        10.0,
+                        egui::Color32::from_rgb(
+                            (23.0 + h * 8.0) as u8,
+                            (25.0 + h * 8.0) as u8,
+                            (30.0 + h * 9.0) as u8,
+                        ),
+                    );
+                    if h > 0.01 {
+                        pp.rect_stroke(
+                            kr,
+                            10.0,
+                            egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(212, 175, 55, (h * 170.0) as u8)),
+                        );
+                    }
+                    nabiz(
+                        pp,
+                        egui::pos2(kr.left() + 20.0, kr.center().y),
+                        c.cevrimici,
+                        ui.input(|i| i.time) as f32,
+                    );
+                    pp.text(
+                        egui::pos2(kr.left() + 40.0, kr.center().y - 9.0),
+                        egui::Align2::LEFT_CENTER,
+                        &c.ad,
+                        egui::FontId::proportional(14.5),
+                        METIN,
+                    );
+                    pp.text(
+                        egui::pos2(kr.left() + 40.0, kr.center().y + 10.0),
+                        egui::Align2::LEFT_CENTER,
+                        format!("{} · tikla ve baglan", c.host),
+                        egui::FontId::proportional(11.5),
+                        if kr_t.hovered() { ALTIN } else { SOLUK },
+                    );
+                    // sagda kaldir (kucuk)
+                    let kaldir = egui::Rect::from_center_size(
+                        egui::pos2(kr.right() - 34.0, kr.center().y),
+                        egui::vec2(56.0, 26.0),
+                    );
+                    let k_t = ui.interact(kaldir, kr_t.id.with("kaldir"), egui::Sense::click());
+                    pp.text(
+                        kaldir.center(),
+                        egui::Align2::CENTER_CENTER,
+                        "kaldir",
+                        egui::FontId::proportional(10.5),
+                        if k_t.hovered() { KIRMIZI } else { SOLUK },
+                    );
+                    if k_t.clicked() {
+                        sil = Some(i);
+                    } else if kr_t.clicked() {
+                        bagla = Some((c.host.clone(), c.port, c.pin.clone()));
+                    }
+                    if kr_t.hovered() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
                     ui.add_space(8.0);
                 }
             });
