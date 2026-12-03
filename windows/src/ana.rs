@@ -257,6 +257,12 @@ pub struct Cihaz {
     pub pin: String,
     #[serde(default)]
     pub cevrimici: bool,
+    /// Grup adi (StarDesk'teki "PC 1 / Phone/Tablet 1" gibi). Bos ise "Cihazlar".
+    #[serde(default)]
+    pub grup: String,
+    /// Favori: listede en uste cikar, yildizla isaretlenir.
+    #[serde(default)]
+    pub favori: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -1219,6 +1225,43 @@ impl Ana {
     }
 
     fn cihaz_ekrani(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        // FAZ 2: canli oturum sayaci (StarDesk'teki 00:00:48 gibi)
+        if let Some(bas) = self.oturum_bas {
+            let sn = bas.elapsed().as_secs();
+            let sure = format!("{:02}:{:02}:{:02}", sn / 3600, (sn % 3600) / 60, sn % 60);
+            egui::Frame::none()
+                .fill(egui::Color32::from_rgba_unmultiplied(212, 175, 55, 22))
+                .rounding(egui::Rounding::same(8.0))
+                .inner_margin(egui::Margin::symmetric(14.0, 8.0))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new("● oturum aktif")
+                                .color(YESIL)
+                                .size(12.5)
+                                .strong(),
+                        );
+                        ui.add_space(10.0);
+                        ui.label(
+                            egui::RichText::new(&sure)
+                                .color(ALTIN)
+                                .size(15.0)
+                                .strong()
+                                .monospace(),
+                        );
+                        ui.add_space(10.0);
+                        ui.label(
+                            egui::RichText::new(format!("{} kare", self.kare_sayaci))
+                                .color(SOLUK)
+                                .size(11.5),
+                        );
+                    });
+                });
+            ui.add_space(10.0);
+            // sayaci canli tut
+            ctx.request_repaint_after(std::time::Duration::from_millis(500));
+        }
+
         ui.horizontal(|ui| {
             let b = self.sekme == Sekme::Benim;
             if ui
@@ -1297,6 +1340,7 @@ impl Ana {
 
         let mut sil: Option<usize> = None;
         let mut bagla: Option<(String, u16, String)> = None;
+        let mut favori_degis: Option<usize> = None;
 
         if self.kayit.cihazlar.is_empty() {
             ui.label(
@@ -1310,7 +1354,31 @@ impl Ana {
             .id_source("liste")
             .max_height(190.0)
             .show(ui, |ui| {
-                for (i, c) in self.kayit.cihazlar.iter().enumerate() {
+                // FAZ 2: once favoriler, sonra gruplara gore sirala
+                let mut sirali: Vec<usize> = (0..self.kayit.cihazlar.len()).collect();
+                sirali.sort_by(|&a, &b| {
+                    let (ca, cb) = (&self.kayit.cihazlar[a], &self.kayit.cihazlar[b]);
+                    cb.favori.cmp(&ca.favori)
+                        .then_with(|| ca.grup.cmp(&cb.grup))
+                        .then_with(|| ca.ad.cmp(&cb.ad))
+                });
+                let mut son_grup: Option<String> = None;
+                for &i in &sirali {
+                    let c = &self.kayit.cihazlar[i];
+                    // grup basligi
+                    let g = if c.grup.trim().is_empty() { "Cihazlar".to_string() } else { c.grup.clone() };
+                    if son_grup.as_deref() != Some(g.as_str()) {
+                        ui.add_space(6.0);
+                        ui.label(
+                            egui::RichText::new(format!("▾ {g}"))
+                                .color(ALTIN)
+                                .size(11.5)
+                                .strong(),
+                        );
+                        ui.add_space(4.0);
+                        son_grup = Some(g);
+                    }
+                    let c = c.clone();
                     // cihazin kendisi tiklanabilir: tiklayinca baglanir
                     let (kr, kr_t) = ui.allocate_exact_size(
                         egui::vec2(ui.available_width(), 58.0),
@@ -1354,6 +1422,25 @@ impl Ana {
                         egui::FontId::proportional(11.5),
                         if kr_t.hovered() { ALTIN } else { SOLUK },
                     );
+                    // FAVORI yildizi (kaldir'in solunda)
+                    let yildiz = egui::Rect::from_center_size(
+                        egui::pos2(kr.right() - 78.0, kr.center().y),
+                        egui::vec2(24.0, 26.0),
+                    );
+                    let y_t = ui.interact(yildiz, kr_t.id.with("yildiz"), egui::Sense::click());
+                    pp.text(
+                        yildiz.center(),
+                        egui::Align2::CENTER_CENTER,
+                        if c.favori { "★" } else { "☆" },
+                        egui::FontId::proportional(if c.favori { 16.0 } else { 14.0 }),
+                        if c.favori { ALTIN } else if y_t.hovered() { METIN } else { SOLUK },
+                    );
+                    if y_t.clicked() {
+                        favori_degis = Some(i);
+                    }
+                    if y_t.hovered() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
                     // sagda kaldir (kucuk)
                     let kaldir = egui::Rect::from_center_size(
                         egui::pos2(kr.right() - 34.0, kr.center().y),
@@ -1384,6 +1471,12 @@ impl Ana {
         }
         if let Some(i) = sil {
             self.kayit.cihazlar.remove(i);
+            self.kayit.kaydet();
+        }
+        if let Some(i) = favori_degis {
+            if let Some(c) = self.kayit.cihazlar.get_mut(i) {
+                c.favori = !c.favori;
+            }
             self.kayit.kaydet();
         }
 
