@@ -451,6 +451,9 @@ pub struct Ana {
     fare_konum: egui::Pos2,
     klavye_acik: bool,
     klavye_metin: String,
+    oturum_bas: Option<std::time::Instant>,
+    kare_sayaci: u32,
+    fps_olcum: f32,
 }
 
 /// Aktarim kuyrugundaki tek dosya.
@@ -546,6 +549,9 @@ impl Ana {
             fare_konum: egui::pos2(0.5, 0.5),
             klavye_acik: false,
             klavye_metin: String::new(),
+            oturum_bas: None,
+            kare_sayaci: 0,
+            fps_olcum: 0.0,
             tray: {
                 let t = crate::tray::TrayDurum::yeni();
                 crate::tray::baslat(t.clone());
@@ -618,6 +624,8 @@ impl Ana {
         self.kontrol_acik = true;
         self.bagli = true;
         self.ekran = Ekran::Pano;
+        self.oturum_bas = Some(std::time::Instant::now());
+        self.kare_sayaci = 0;
         self.tam_ekran_bekle = true;
     }
 
@@ -643,6 +651,14 @@ impl Ana {
 
 impl eframe::App for Ana {
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
+        // fps olcumu (saniyede kare)
+        {
+            self.kare_sayaci = self.kare_sayaci.saturating_add(1);
+            if self.kare_sayaci % 60 == 0 {
+                self.fps_olcum = 60.0 / ctx.input(|i| i.stable_dt).max(0.001) / 1.0;
+                self.fps_olcum = 1.0 / ctx.input(|i| i.stable_dt).max(0.001);
+            }
+        }
         if !self.host_basladi {
             self.host_baslat();
         }
@@ -1675,6 +1691,27 @@ impl Ana {
             0.0,
             egui::Color32::from_rgba_unmultiplied(212, 175, 55, 70),
         );
+        // oturum suresi + fps
+        let sure = self
+            .oturum_bas
+            .map(|b| b.elapsed().as_secs())
+            .unwrap_or(0);
+        let saat = format!("{:02}:{:02}:{:02}", sure / 3600, (sure % 3600) / 60, sure % 60);
+        p.text(
+            egui::pos2(sv.center().x, sv.top() + 12.0),
+            egui::Align2::CENTER_CENTER,
+            &saat,
+            egui::FontId::monospace(15.0),
+            ALTIN,
+        );
+        p.text(
+            egui::pos2(sv.center().x, sv.top() + 27.0),
+            egui::Align2::CENTER_CENTER,
+            format!("{:.0}fps", self.fps_olcum),
+            egui::FontId::proportional(8.5),
+            SOLUK,
+        );
+
         let arac: [(&str, &str); 4] = [
             ("panel", "Panel"),
             ("klavye", "Klavye"),
@@ -1684,7 +1721,7 @@ impl Ana {
         let mut tik: Option<&str> = None;
         for (i, (anahtar, etiket)) in arac.iter().enumerate() {
             let d = egui::Rect::from_center_size(
-                egui::pos2(sv.center().x, sv.top() + 34.0 + i as f32 * 62.0),
+                egui::pos2(sv.center().x, sv.top() + 56.0 + i as f32 * 58.0),
                 egui::vec2(38.0, 46.0),
             );
             let dt = ui.interact(d, eg_t_id2(i as u8), egui::Sense::click());
