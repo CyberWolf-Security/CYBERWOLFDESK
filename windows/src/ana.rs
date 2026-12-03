@@ -20,6 +20,105 @@ pub const SOLUK: egui::Color32 = egui::Color32::from_rgb(128, 132, 144);
 pub const YESIL: egui::Color32 = egui::Color32::from_rgb(92, 200, 132);
 pub const KIRMIZI: egui::Color32 = egui::Color32::from_rgb(216, 92, 92);
 
+/// Dikey gradyan zemin cizer (ust koyu lacivert -> alt siyah).
+pub fn gradyan_zemin(p: &egui::Painter, r: egui::Rect) {
+    let ust = egui::Color32::from_rgb(15, 17, 23);
+    let alt = egui::Color32::from_rgb(7, 8, 10);
+    let ad = 48;
+    for i in 0..ad {
+        let t = i as f32 / (ad - 1) as f32;
+        let c = egui::Color32::from_rgb(
+            (ust.r() as f32 * (1.0 - t) + alt.r() as f32 * t) as u8,
+            (ust.g() as f32 * (1.0 - t) + alt.g() as f32 * t) as u8,
+            (ust.b() as f32 * (1.0 - t) + alt.b() as f32 * t) as u8,
+        );
+        let y0 = r.top() + r.height() * i as f32 / ad as f32;
+        let y1 = r.top() + r.height() * (i + 1) as f32 / ad as f32;
+        p.rect_filled(
+            egui::Rect::from_min_max(egui::pos2(r.left(), y0), egui::pos2(r.right(), y1 + 1.0)),
+            0.0,
+            c,
+        );
+    }
+}
+
+/// Yumusak golge (kartlarin altina).
+pub fn golge(p: &egui::Painter, r: egui::Rect, yaricap: f32) {
+    for i in 0..7 {
+        let g = 0.055 - i as f32 * 0.007;
+        if g <= 0.0 {
+            break;
+        }
+        let d = i as f32 * 1.6;
+        p.rect_filled(
+            egui::Rect::from_min_max(
+                egui::pos2(r.left() - d, r.top() - d + 3.0),
+                egui::pos2(r.right() + d, r.bottom() + d + 3.0),
+            ),
+            yaricap + d,
+            egui::Color32::from_rgba_unmultiplied(0, 0, 0, (g * 255.0) as u8),
+        );
+    }
+}
+
+/// Hover'da parlayan, seciliyken altin cerceveli menu ogesi.
+pub fn menu_oge(
+    ui: &mut egui::Ui,
+    ctx: &egui::Context,
+    ad: &str,
+    ikon: &str,
+    sec: bool,
+) -> egui::Response {
+    let yuk = 40.0;
+    let (rect, r) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), yuk),
+        egui::Sense::click(),
+    );
+    let h = ctx.animate_bool(r.id.with("h"), r.hovered() || sec);
+    let p = ui.painter();
+    let bg = if sec {
+        egui::Color32::from_rgb(30, 32, 38)
+    } else {
+        egui::Color32::from_rgba_unmultiplied(255, 255, 255, (h * 10.0) as u8)
+    };
+    p.rect_filled(rect, 9.0, bg);
+    if sec {
+        p.rect_stroke(rect, 9.0, egui::Stroke::new(1.2, ALTIN));
+        // sol altin serit
+        p.rect_filled(
+            egui::Rect::from_min_max(
+                egui::pos2(rect.left() + 1.0, rect.top() + 9.0),
+                egui::pos2(rect.left() + 3.5, rect.bottom() - 9.0),
+            ),
+            2.0,
+            ALTIN,
+        );
+    }
+    let yazi = if sec { ALTIN } else { METIN };
+    p.text(
+        egui::pos2(rect.left() + 16.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        ikon,
+        egui::FontId::proportional(14.0),
+        if sec { ALTIN } else { SOLUK },
+    );
+    p.text(
+        egui::pos2(rect.left() + 40.0, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        ad,
+        egui::FontId::proportional(13.5),
+        yazi,
+    );
+    if sec {
+        p.circle_filled(
+            egui::pos2(rect.right() - 16.0, rect.center().y),
+            3.0,
+            ALTIN,
+        );
+    }
+    r
+}
+
 pub fn tema(ctx: &egui::Context) {
     let mut v = egui::Visuals::dark();
     v.panel_fill = ZEMIN;
@@ -486,12 +585,15 @@ impl eframe::App for Ana {
                     .fill(ZEMIN)
                     .inner_margin(egui::Margin::symmetric(24.0, 22.0)),
             )
-            .show(ctx, |ui| match self.ekran {
+            .show(ctx, |ui| {
+                gradyan_zemin(ui.painter(), ui.max_rect());
+                match self.ekran {
                 Ekran::Giris => self.giris_ekrani(ui),
                 Ekran::Cihazlar => self.cihaz_ekrani(ui, ctx),
                 Ekran::Dosyalar => self.dosya_ekrani(ui),
                 Ekran::Pano => self.pano_ekrani(ui),
                 Ekran::Ayarlar => self.ayar_ekrani(ui),
+                }
             });
     }
 }
@@ -930,53 +1032,58 @@ mod test {
 impl Ana {
     /// Sol dikey menu.
     fn yen_menu(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("W").color(ZEMIN).size(15.0).strong()
-                .background_color(ALTIN));
-            ui.label(egui::RichText::new("CYBERWOLF").color(ALTIN).size(14.5).strong());
-        });
-        ui.label(egui::RichText::new("DESK  ·  SECURE REMOTE").color(SOLUK).size(8.5));
-        ui.add_space(20.0);
-        ui.separator();
+        let ctx = ui.ctx().clone();
+
+        // amblem: altin cerceveli kare + W
+        let (r, _) = ui.allocate_exact_size(egui::vec2(46.0, 46.0), egui::Sense::hover());
+        let p = ui.painter();
+        p.rect_filled(r, 12.0, egui::Color32::from_rgba_unmultiplied(212, 175, 55, 26));
+        p.rect_stroke(r, 12.0, egui::Stroke::new(1.4, ALTIN));
+        p.text(r.center(), egui::Align2::CENTER_CENTER, "W",
+            egui::FontId::proportional(22.0), ALTIN);
+
         ui.add_space(12.0);
+        ui.label(egui::RichText::new("CYBERWOLF").color(METIN).size(15.0).strong());
+        ui.label(egui::RichText::new("D E S K").color(ALTIN).size(9.0));
+        ui.add_space(6.0);
+        ui.label(egui::RichText::new("secure remote").color(SOLUK).size(8.5));
+        ui.add_space(18.0);
+
+        // ince altin ayirici
+        let (cizgi, _) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
+        ui.painter().rect_filled(cizgi, 0.0,
+            egui::Color32::from_rgba_unmultiplied(212, 175, 55, 70));
+        ui.add_space(16.0);
 
         let ogeler = [
-            ("Cihazlar", Ekran::Cihazlar),
-            ("Dosyalar", Ekran::Dosyalar),
-            ("Pano", Ekran::Pano),
-            ("Ayarlar", Ekran::Ayarlar),
+            ("◆", "Cihazlar", Ekran::Cihazlar),
+            ("⇅", "Dosyalar", Ekran::Dosyalar),
+            ("❐", "Pano", Ekran::Pano),
+            ("⚙", "Ayarlar", Ekran::Ayarlar),
         ];
-        for (ad, hedef) in ogeler {
+        for (ikon, ad, hedef) in ogeler {
             let sec = self.ekran == hedef;
-            let (zemin, yazi) = if sec { (KART, ALTIN) } else { (YUZEY, METIN) };
-            let r = ui.add_sized(
-                [ui.available_width(), 34.0],
-                egui::Button::new(egui::RichText::new(ad).color(yazi).size(12.5))
-                    .fill(zemin)
-                    .stroke(if sec {
-                        egui::Stroke::new(1.0, ALTIN)
-                    } else {
-                        egui::Stroke::NONE
-                    })
-                    .rounding(7.0),
-            );
-            if r.clicked() {
+            if menu_oge(ui, &ctx, ad, ikon, sec).clicked() {
                 self.ekran = hedef;
             }
-            ui.add_space(4.0);
+            ui.add_space(6.0);
         }
 
         ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-            ui.label(egui::RichText::new(format!("v{}", cwdesk_core::SURUM)).color(SOLUK).size(9.0));
-            ui.label(
-                egui::RichText::new(if self.google.giris_var() {
-                    self.google.email.clone()
-                } else {
-                    "hesapsiz".into()
-                })
-                .color(SOLUK)
-                .size(9.5),
-            );
+            ui.label(egui::RichText::new(format!("v{} · AEAD", cwdesk_core::SURUM))
+                .color(SOLUK).size(8.5));
+            ui.add_space(3.0);
+            let eposta = if self.google.giris_var() {
+                if self.google.email.is_empty() { "bagli hesap".to_string() }
+                else { self.google.email.clone() }
+            } else { "hesapsiz".to_string() };
+            ui.label(egui::RichText::new(eposta).color(METIN).size(9.5));
+            ui.add_space(3.0);
+            let (n, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0),
+                egui::Sense::hover());
+            ui.painter().rect_filled(n, 0.0,
+                egui::Color32::from_rgba_unmultiplied(255, 255, 255, 16));
         });
     }
 
