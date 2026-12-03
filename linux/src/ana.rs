@@ -1325,10 +1325,20 @@ impl Ana {
 }
 
 pub fn calistir() {
+    // CW_EKRAN=pano -> oturum modu: dogrudan tam ekran basla
+    let tam = std::env::var("CW_EKRAN")
+        .map(|e| e == "pano" || e == "oturum")
+        .unwrap_or(false)
+        || std::env::var("CW_TAM").is_ok();
     let secenek = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([780.0, 660.0])
+            .with_inner_size(if tam {
+                [1900.0, 860.0]
+            } else {
+                [780.0, 660.0]
+            })
             .with_min_inner_size([700.0, 580.0])
+            .with_fullscreen(tam)
             .with_title("CYBERWOLFDESK"),
         ..Default::default()
     };

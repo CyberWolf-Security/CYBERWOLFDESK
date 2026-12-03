@@ -880,6 +880,7 @@ fn main() {
             let secenek = eframe::NativeOptions {
                 viewport: egui::ViewportBuilder::default()
                     .with_inner_size([1900.0, 860.0])
+                    .with_fullscreen(std::env::var("CW_TAM").is_ok())
                     .with_title(baslik),
                 ..Default::default()
             };
