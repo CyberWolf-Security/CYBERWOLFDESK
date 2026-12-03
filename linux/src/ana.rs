@@ -848,6 +848,7 @@ impl eframe::App for Ana {
         }
 
         // ---- ust bar ----
+        if !ctx.input(|i| i.viewport().fullscreen.unwrap_or(false)) {
         egui::TopBottomPanel::top("ust")
             .exact_height(60.0)
             .frame(
@@ -915,6 +916,7 @@ impl eframe::App for Ana {
                     });
                 });
             });
+        }
 
         // ---- alt bar ---- (tam ekranda gizlenir)
         if !ctx.input(|i| i.viewport().fullscreen.unwrap_or(false)) {
