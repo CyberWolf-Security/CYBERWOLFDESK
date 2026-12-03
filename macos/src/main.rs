@@ -39,6 +39,12 @@ enum Komut {
     Tus { k: String, down: bool },
     #[serde(rename = "y")]
     Yaz { s: String },
+    /// Mobil terminal: uzak kabukta komut (tam RCE — PIN + AEAD sart)
+    #[serde(rename = "x")]
+    Terminal { komut: String },
+    /// Oyun kontrolcusu: eksen[4], dugme maskesi, titresim
+    #[serde(rename = "o")]
+    Kol { eksen: [f32; 4], dugme: u32, titre: u16 },
 }
 
 struct Girdi {
