@@ -8,6 +8,7 @@
 use crate::google::{self, GoogleAyar};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 // ---------------------------------------------------------------- tema
 
@@ -435,6 +436,7 @@ pub struct Ana {
     kalite: String,
     tray: crate::tray::TrayDurum,
     tam_ekran_bekle: bool,
+    kanal: Arc<Mutex<Option<cwdesk_core::Istemci>>>,
 }
 
 /// Aktarim kuyrugundaki tek dosya.
@@ -523,6 +525,7 @@ impl Ana {
             kontrol_acik: false,
             kalite: "orta".into(),
             tam_ekran_bekle: false,
+            kanal: Arc::new(Mutex::new(None)),
             tray: {
                 let t = crate::tray::TrayDurum::yeni();
                 crate::tray::baslat(t.clone());
@@ -532,45 +535,31 @@ impl Ana {
     }
 
     fn baglan_ayri(&mut self, host: &str, port: u16, pin: &str) {
-        // baglanti kurulunca her sey otomatik: ekran + fare/klavye + pano
+        let relay = std::env::var("CW_RELAY").unwrap_or_else(|_| host.to_string());
+        let oda = pin.trim().to_uppercase();
+        self.durum = format!("baglaniyor: {oda}");
+        self.durum_iyi = true;
+        let kanal = Arc::clone(&self.kanal);
+        let oda2 = oda.clone();
+        std::thread::spawn(move || {
+            match cwdesk_core::Istemci::baglan(&relay, port, &oda2, "viewer") {
+                Ok(mut c) => {
+                    let _ = c.komut(&cwdesk_core::Komut::Ping { ts: 1 });
+                    if let Ok(mut g) = kanal.lock() {
+                        *g = Some(c);
+                    }
+                }
+                Err(_) => {
+                    if let Ok(mut g) = kanal.lock() {
+                        *g = None;
+                    }
+                }
+            }
+        });
         self.kontrol_acik = true;
         self.bagli = true;
-        self.ekran = Ekran::Pano; // baglaninca dogrudan karsi ekran
-        // pencere tam ekran (oturum boyunca)
-        // ctx yok; update icinde tamamlanir
+        self.ekran = Ekran::Pano;
         self.tam_ekran_bekle = true;
-        if host.trim().is_empty() {
-            self.durum = "adres bos".into();
-            self.durum_iyi = false;
-            return;
-        }
-        let exe = match std::env::current_exe() {
-            Ok(e) => e,
-            Err(e) => {
-                self.durum = format!("hata: {e}");
-                self.durum_iyi = false;
-                return;
-            }
-        };
-        let mut c = std::process::Command::new(exe);
-        c.arg("client")
-            .arg(host)
-            .arg("--port")
-            .arg(port.to_string())
-            .arg("--auto");
-        if !pin.trim().is_empty() {
-            c.arg("--pin").arg(pin.trim());
-        }
-        match c.spawn() {
-            Ok(_) => {
-                self.durum = format!("pencere acildi: {host}:{port}");
-                self.durum_iyi = true;
-            }
-            Err(e) => {
-                self.durum = format!("hata: {e}");
-                self.durum_iyi = false;
-            }
-        }
     }
 
     /// Google girişini başlatır (tarayıcı + yerel callback).
@@ -1684,11 +1673,16 @@ impl Ana {
 impl Ana {
     /// Karsi cihaza fare olayi gonderir: 1=bas, 2=surdur, 3=birak (0..1 oransal).
     fn fare_olayi(&mut self, nx: f32, ny: f32, tur: u8) {
-        // relay kanalina yazilir; baglanti yoksa sessizce gecer
-        if !self.bagli {
-            return;
+        // sifreli kanaldan karsi cihaza fare komutu
+        if let Ok(mut g) = self.kanal.lock() {
+            if let Some(c) = g.as_mut() {
+                let k = match tur {
+                    1 | 2 => cwdesk_core::Komut::hareket(nx as f64, ny as f64),
+                    _ => cwdesk_core::Komut::sol_tik(true),
+                };
+                let _ = c.komut(&k);
+            }
         }
-        let _ = (nx, ny, tur);
         self.durum = format!("fare {:.0}% {:.0}%", nx * 100.0, ny * 100.0);
         self.durum_iyi = true;
     }
