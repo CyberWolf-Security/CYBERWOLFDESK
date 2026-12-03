@@ -508,6 +508,7 @@ pub struct Ana {
     kare_sayaci: u32,
     fps_olcum: f32,
     test_bekle: f64,
+    fps_bas: Option<std::time::Instant>,
 }
 
 /// Aktarim kuyrugundaki tek dosya.
@@ -607,6 +608,7 @@ impl Ana {
             kare_sayaci: 0,
             fps_olcum: 0.0,
             test_bekle: 0.0,
+            fps_bas: None,
             tray: {
                 let t = crate::tray::TrayDurum::yeni();
                 crate::tray::baslat(t.clone());
@@ -639,12 +641,15 @@ impl Ana {
                         let mut son = std::time::Instant::now();
                         loop {
                             // 1) karsidan gelen komutlari uygula
-                            match c.komut_al() {
-                                Ok(Some(k)) => {
-                                    h.uygula(&k);
+                            match c.al_tipli() {
+                                Ok((tip, govde)) => {
+                                    if tip == cwdesk_core::istemci::TIP_KOMUT {
+                                        if let Some(k) = cwdesk_core::Komut::json_coz(&govde) {
+                                            h.uygula(&k);
+                                        }
+                                    }
                                     continue;
                                 }
-                                Ok(None) => {}
                                 Err(ref e)
                                     if e.kind() == std::io::ErrorKind::WouldBlock =>
                                 {}
@@ -654,8 +659,13 @@ impl Ana {
                             if son.elapsed().as_millis() >= 120 {
                                 son = std::time::Instant::now();
                                 if let Ok(j) = h.ekran_jpeg() {
-                                    if c.veri(&j).is_err() {
-                                        break;
+                                    match c.veri(cwdesk_core::istemci::TIP_KARE, &j) {
+                                        Ok(()) => {}
+                                        // non-blocking soket: tampon dolu, sonraki turda tekrar
+                                        Err(ref e)
+                                            if e.kind() == std::io::ErrorKind::WouldBlock =>
+                                        {}
+                                        Err(_) => break,
                                     }
                                     if let Ok(mut g) = son_kare.lock() {
                                         *g = Some(j);
@@ -678,19 +688,51 @@ impl Ana {
         self.durum = format!("baglaniyor: {oda}");
         self.durum_iyi = true;
         let kanal = Arc::clone(&self.kanal);
+        let son_kare = Arc::clone(&self.son_kare);
         let oda2 = oda.clone();
         std::thread::spawn(move || {
-            match cwdesk_core::Istemci::baglan(&relay, port, &oda2, "viewer") {
-                Ok(mut c) => {
-                    let _ = c.komut(&cwdesk_core::Komut::Ping { ts: 1 });
-                    if let Ok(mut g) = kanal.lock() {
-                        *g = Some(c);
-                    }
-                }
+            let c = match cwdesk_core::Istemci::baglan(&relay, port, &oda2, "viewer") {
+                Ok(c) => c,
                 Err(_) => {
                     if let Ok(mut g) = kanal.lock() {
                         *g = None;
                     }
+                    return;
+                }
+            };
+            {
+                let mut c = c;
+                let _ = c.komut(&cwdesk_core::Komut::Ping { ts: 1 });
+                let _ = c.bloklama(true);
+                if let Ok(mut g) = kanal.lock() {
+                    *g = Some(c);
+                }
+            }
+            // gelen kareleri topla (viewer)
+            loop {
+                let sonuc = {
+                    let mut g = match kanal.lock() {
+                        Ok(g) => g,
+                        Err(_) => break,
+                    };
+                    match g.as_mut() {
+                        Some(c) => Some(c.al_tipli()),
+                        None => None,
+                    }
+                };
+                match sonuc {
+                    Some(Ok((tip, govde))) => {
+                        if tip == cwdesk_core::istemci::TIP_KARE {
+                            if let Ok(mut k) = son_kare.lock() {
+                                *k = Some(govde);
+                            }
+                        }
+                    }
+                    Some(Err(ref e)) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                    Some(Err(_)) => break,
+                    None => break,
                 }
             }
         });
@@ -735,9 +777,14 @@ impl eframe::App for Ana {
         // fps olcumu (saniyede kare)
         {
             self.kare_sayaci = self.kare_sayaci.saturating_add(1);
-            if self.kare_sayaci % 60 == 0 {
-                self.fps_olcum = 60.0 / ctx.input(|i| i.stable_dt).max(0.001) / 1.0;
-                self.fps_olcum = 1.0 / ctx.input(|i| i.stable_dt).max(0.001);
+            let gecen = self
+                .fps_bas
+                .map(|b| b.elapsed().as_secs_f32())
+                .unwrap_or(0.0);
+            if gecen >= 1.0 {
+                self.fps_olcum = self.kare_sayaci as f32 / gecen;
+                self.kare_sayaci = 0;
+                self.fps_bas = Some(std::time::Instant::now());
             }
         }
         // CW_ODA=<kod> : acilista otomatik baglan (test/gelistirme)
