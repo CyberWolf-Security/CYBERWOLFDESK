@@ -22,6 +22,11 @@ use std::path::PathBuf;
 /// Geri dönüş için sabit yerel port (Google konsoluna eklenmeli)
 pub const GERI_PORT: u16 = 8765;
 
+/// Gomulu OAuth istemci kimligi (Google Cloud Console > Credentials > Desktop app).
+/// Kullanici kendi kimligini `~/.cwdesk/google.json` ile ezebilir.
+pub const VARSAYILAN_CLIENT_ID: &str =
+    "535169037536-020i7c81093sopqullc4u4mt333fv8dv.apps.googleusercontent.com";
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct GoogleAyar {
     pub client_id: String,
@@ -44,10 +49,15 @@ fn ayar_yolu() -> PathBuf {
 
 impl GoogleAyar {
     pub fn yukle() -> Self {
-        std::fs::read_to_string(ayar_yolu())
+        let mut a: Self = std::fs::read_to_string(ayar_yolu())
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        // Gomulu istemci kimligi: kullanici kendi kimligini yazmadiysa kullan
+        if a.client_id.trim().is_empty() {
+            a.client_id = VARSAYILAN_CLIENT_ID.to_string();
+        }
+        a
     }
 
     pub fn kaydet(&self) {
