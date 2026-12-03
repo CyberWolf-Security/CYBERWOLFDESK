@@ -12,7 +12,6 @@ import UIKit
 // (http://127.0.0.1 reddedilir) NWListener ile yerel dinleyici kullanilir.
 // Boylece Desktop OAuth istemcisi oldugu gibi calisir.
 
-@MainActor
 final class GoogleGiris: ObservableObject {
 
     static let paylasilan = GoogleGiris()
@@ -74,7 +73,7 @@ final class GoogleGiris: ObservableObject {
 
         UIApplication.shared.open(url, options: [:]) { [weak self] ok in
             if !ok {
-                Task { @MainActor in
+                DispatchQueue.main.async {
                     self?.dinleyiciDurdur()
                     self?.calisiyor = false
                     bitti(nil, "tarayici acilamadi")
@@ -186,7 +185,7 @@ final class GoogleGiris: ObservableObject {
         istek.httpBody = Data(govde.utf8)
 
         URLSession.shared.dataTask(with: istek) { [weak self] veri, _, hata in
-            Task { @MainActor in
+            DispatchQueue.main.async {
                 guard let self else { return }
                 self.calisiyor = false
 

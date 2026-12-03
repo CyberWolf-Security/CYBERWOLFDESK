@@ -258,7 +258,7 @@ jobs:
             SWIFT_VERSION=5.0 \
             LIBRARY_SEARCH_PATHS="$(pwd)/target/aarch64-apple-ios/release" \
             OTHER_LDFLAGS="-lcwdesk_ios" \
-            build 2>&1 | tail -25
+            build 2>&1 | tail -60
 
       - name: .ipa paketle
         run: |
