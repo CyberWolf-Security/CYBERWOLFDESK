@@ -211,6 +211,9 @@ fn qr_coz(metin: &str) -> Option<(String, String, u16)> {
 enum Ekran {
     Giris,
     Cihazlar,
+    Dosyalar,
+    Pano,
+    Ayarlar,
 }
 
 #[derive(PartialEq, Clone, Copy)]
@@ -237,6 +240,35 @@ pub struct Ana {
     yeni_adres: String,
     yeni_port: String,
     yeni_pin: String,
+    // --- dosya transferi ---
+    dosyalar: Vec<DosyaGirdi>,
+    // --- pano paylasimi ---
+    pano_metni: String,
+    pano_gelen: String,
+}
+
+/// Aktarim kuyrugundaki tek dosya.
+#[derive(Clone)]
+pub struct DosyaGirdi {
+    pub ad: String,
+    pub boyut: u64,
+    pub yon: bool,   // true = gonderiyor, false = aliyor
+    pub yuzde: f32,
+    pub bitti: bool,
+}
+
+fn boyut_yazi(b: u64) -> String {
+    const KB: f64 = 1024.0;
+    let f = b as f64;
+    if f < KB {
+        format!("{b} B")
+    } else if f < KB * KB {
+        format!("{:.1} KB", f / KB)
+    } else if f < KB * KB * KB {
+        format!("{:.1} MB", f / (KB * KB))
+    } else {
+        format!("{:.2} GB", f / (KB * KB * KB))
+    }
 }
 
 impl Ana {
@@ -265,6 +297,9 @@ impl Ana {
             yeni_adres: String::new(),
             yeni_port: "7777".into(),
             yeni_pin: String::new(),
+            dosyalar: Vec::new(),
+            pano_metni: String::new(),
+            pano_gelen: String::new(),
         }
     }
 
@@ -432,6 +467,19 @@ impl eframe::App for Ana {
                 });
             });
 
+        // ---------------- sol dikey menu ----------------
+        if self.ekran != Ekran::Giris {
+            egui::SidePanel::left("cyberwolf-yan")
+                .exact_width(198.0)
+                .resizable(false)
+                .frame(
+                    egui::Frame::none()
+                        .fill(YUZEY)
+                        .inner_margin(egui::Margin::symmetric(14.0, 18.0)),
+                )
+                .show(ctx, |ui| self.yen_menu(ui));
+        }
+
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::none()
@@ -441,6 +489,9 @@ impl eframe::App for Ana {
             .show(ctx, |ui| match self.ekran {
                 Ekran::Giris => self.giris_ekrani(ui),
                 Ekran::Cihazlar => self.cihaz_ekrani(ui, ctx),
+                Ekran::Dosyalar => self.dosya_ekrani(ui),
+                Ekran::Pano => self.pano_ekrani(ui),
+                Ekran::Ayarlar => self.ayar_ekrani(ui),
             });
     }
 }
@@ -872,4 +923,270 @@ mod test {
     fn makine_adi_bos_degil() {
         assert!(!makine_adi().is_empty());
     }
+}
+
+
+// ============================================================ yeni arayuz
+impl Ana {
+    /// Sol dikey menu.
+    fn yen_menu(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("W").color(ZEMIN).size(15.0).strong()
+                .background_color(ALTIN));
+            ui.label(egui::RichText::new("CYBERWOLF").color(ALTIN).size(14.5).strong());
+        });
+        ui.label(egui::RichText::new("DESK  ·  SECURE REMOTE").color(SOLUK).size(8.5));
+        ui.add_space(20.0);
+        ui.separator();
+        ui.add_space(12.0);
+
+        let ogeler = [
+            ("Cihazlar", Ekran::Cihazlar),
+            ("Dosyalar", Ekran::Dosyalar),
+            ("Pano", Ekran::Pano),
+            ("Ayarlar", Ekran::Ayarlar),
+        ];
+        for (ad, hedef) in ogeler {
+            let sec = self.ekran == hedef;
+            let (zemin, yazi) = if sec { (KART, ALTIN) } else { (YUZEY, METIN) };
+            let r = ui.add_sized(
+                [ui.available_width(), 34.0],
+                egui::Button::new(egui::RichText::new(ad).color(yazi).size(12.5))
+                    .fill(zemin)
+                    .stroke(if sec {
+                        egui::Stroke::new(1.0, ALTIN)
+                    } else {
+                        egui::Stroke::NONE
+                    })
+                    .rounding(7.0),
+            );
+            if r.clicked() {
+                self.ekran = hedef;
+            }
+            ui.add_space(4.0);
+        }
+
+        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+            ui.label(egui::RichText::new(format!("v{}", cwdesk_core::SURUM)).color(SOLUK).size(9.0));
+            ui.label(
+                egui::RichText::new(if self.google.giris_var() {
+                    self.google.email.clone()
+                } else {
+                    "hesapsiz".into()
+                })
+                .color(SOLUK)
+                .size(9.5),
+            );
+        });
+    }
+
+    /// Dosya transferi ekrani.
+    fn dosya_ekrani(&mut self, ui: &mut egui::Ui) {
+        ui.label(egui::RichText::new("DOSYA TRANSFERI").color(ALTIN).size(15.0).strong());
+        ui.label(egui::RichText::new("dosyalari bu alana surukleyip birak").color(SOLUK).size(10.5));
+        ui.add_space(14.0);
+
+        let yuk = ui.available_height() * 0.34;
+        let (rect, _) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width(), yuk.max(90.0)),
+            egui::Sense::hover(),
+        );
+        let d = ui.painter();
+        d.rect_filled(rect, 9.0, YUZEY);
+        d.rect_stroke(rect, 9.0, egui::Stroke::new(1.2, SOLUK));
+        d.text(
+            rect.center() - egui::vec2(0.0, 8.0),
+            egui::Align2::CENTER_CENTER,
+            "dosyalari birak",
+            egui::FontId::proportional(13.0),
+            SOLUK,
+        );
+        d.text(
+            rect.center() + egui::vec2(0.0, 12.0),
+            egui::Align2::CENTER_CENTER,
+            "iki yonlu · uctan uca sifreli",
+            egui::FontId::proportional(9.5),
+            SOLUK,
+        );
+
+        // suruklenen dosyalari kuyruga al
+        let birakilan: Vec<String> = ui.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .filter_map(|f| f.path.as_ref().map(|p| p.display().to_string()))
+                .collect()
+        });
+        for yol in birakilan {
+            let ad = yol.rsplit('/').next().unwrap_or(&yol).to_string();
+            let boyut = std::fs::metadata(&yol).map(|m| m.len()).unwrap_or(0);
+            self.dosyalar.push(DosyaGirdi { ad, boyut, yon: true, yuzde: 0.0, bitti: false });
+        }
+
+        ui.add_space(14.0);
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("KUYRUK").color(METIN).size(11.0).strong());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if !self.dosyalar.is_empty()
+                    && ui.add(duz_buton("temizle", SOLUK, 74.0)).clicked()
+                {
+                    self.dosyalar.clear();
+                }
+                ui.label(
+                    egui::RichText::new(format!("{} dosya", self.dosyalar.len()))
+                        .color(SOLUK)
+                        .size(9.5),
+                );
+            });
+        });
+        ui.add_space(6.0);
+
+        if self.dosyalar.is_empty() {
+            ui.label(egui::RichText::new("henuz dosya yok").color(SOLUK).size(10.5));
+            return;
+        }
+        let mut sil: Option<usize> = None;
+        for (i, f) in self.dosyalar.iter().enumerate() {
+            egui::Frame::none()
+                .fill(KART)
+                .rounding(7.0)
+                .inner_margin(egui::Margin::symmetric(12.0, 9.0))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new(if f.yon { "↑" } else { "↓" })
+                                .color(if f.yon { ALTIN } else { YESIL })
+                                .size(13.0),
+                        );
+                        ui.label(egui::RichText::new(&f.ad).color(METIN).size(11.5));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.add(duz_buton("x", KIRMIZI, 26.0)).clicked() {
+                                sil = Some(i);
+                            }
+                            ui.label(
+                                egui::RichText::new(if f.bitti {
+                                    "tamamlandi".to_string()
+                                } else {
+                                    format!("{:.0}%", f.yuzde)
+                                })
+                                .color(if f.bitti { YESIL } else { SOLUK })
+                                .size(9.5),
+                            );
+                            ui.label(egui::RichText::new(boyut_yazi(f.boyut)).color(SOLUK).size(9.5));
+                        });
+                    });
+                    ui.add_space(4.0);
+                    let oran = if f.bitti { 1.0 } else { f.yuzde / 100.0 };
+                    ui.add(
+                        egui::ProgressBar::new(oran)
+                            .desired_height(4.0)
+                            .fill(if f.bitti { YESIL } else { ALTIN }),
+                    );
+                });
+            ui.add_space(5.0);
+        }
+        if let Some(i) = sil {
+            self.dosyalar.remove(i);
+        }
+    }
+
+    /// Pano paylasimi ekrani.
+    fn pano_ekrani(&mut self, ui: &mut egui::Ui) {
+        ui.label(egui::RichText::new("PANO PAYLASIMI").color(ALTIN).size(15.0).strong());
+        ui.label(
+            egui::RichText::new("metni yaz, karsi cihazda yapistir")
+                .color(SOLUK)
+                .size(10.5),
+        );
+        ui.add_space(14.0);
+
+        ui.label(egui::RichText::new("GONDERILECEK").color(SOLUK).size(9.0));
+        ui.add(
+            egui::TextEdit::multiline(&mut self.pano_metni)
+                .desired_rows(7)
+                .desired_width(f32::INFINITY)
+                .hint_text("buraya yaz..."),
+        );
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            if ui.add(ana_buton("panoya kopyala", 170.0)).clicked() {
+                self.pano_gelen = self.pano_metni.clone();
+                self.durum = "pano gonderildi".into();
+                self.durum_iyi = true;
+            }
+            if ui.add(duz_buton("temizle", SOLUK, 80.0)).clicked() {
+                self.pano_metni.clear();
+            }
+        });
+
+        ui.add_space(18.0);
+        ui.label(egui::RichText::new("GELEN").color(SOLUK).size(9.0));
+        egui::Frame::none()
+            .fill(YUZEY)
+            .rounding(7.0)
+            .inner_margin(egui::Margin::same(12.0))
+            .show(ui, |ui| {
+                if self.pano_gelen.is_empty() {
+                    ui.label(egui::RichText::new("henuz veri yok").color(SOLUK).size(10.5));
+                } else {
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(&self.pano_gelen).color(METIN).size(11.5),
+                        )
+                        .wrap(true),
+                    );
+                }
+            });
+    }
+
+    /// Ayarlar ekrani.
+    fn ayar_ekrani(&mut self, ui: &mut egui::Ui) {
+        ui.label(egui::RichText::new("AYARLAR").color(ALTIN).size(15.0).strong());
+        ui.add_space(14.0);
+        egui::Frame::none()
+            .fill(KART)
+            .rounding(8.0)
+            .inner_margin(egui::Margin::same(16.0))
+            .show(ui, |ui| {
+                satir(ui, "Hesap", if self.google.giris_var() {
+                    if self.google.email.is_empty() {
+                        "bagli".into()
+                    } else {
+                        self.google.email.clone()
+                    }
+                } else {
+                    "hesapsiz kullanim".into()
+                });
+                satir(ui, "Cihaz kodu", self.kayit.kendi_kod.clone());
+                satir(ui, "Guvenlik", "AEAD ChaCha20-Poly1305".into());
+                satir(ui, "Surum", format!("v{}", cwdesk_core::SURUM));
+            });
+
+        ui.add_space(14.0);
+        ui.horizontal(|ui| {
+            if self.google.giris_var() {
+                if ui.add(duz_buton("cikis yap", KIRMIZI, 120.0)).clicked() {
+                    self.google.id_token.clear();
+                    self.google.email.clear();
+                    self.google.kaydet();
+                    self.ekran = Ekran::Giris;
+                }
+            } else if ui.add(ana_buton("Google ile giris", 170.0)).clicked() {
+                self.google_giris();
+            }
+            if ui.add(duz_buton("cihazlara don", SOLUK, 130.0)).clicked() {
+                self.ekran = Ekran::Cihazlar;
+            }
+        });
+    }
+}
+
+fn satir(ui: &mut egui::Ui, ad: &str, deger: String) {
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(ad).color(SOLUK).size(10.5));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(egui::RichText::new(deger).color(METIN).size(11.0).strong());
+        });
+    });
+    ui.add_space(7.0);
 }
