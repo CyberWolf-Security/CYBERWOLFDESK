@@ -9,10 +9,12 @@
 //! - `istemci`  : relay istemcisi (oda=kod, sifreli komut kanali)
 //! - `host`     : gelen komutlari uygular (fare/klavye) + ekran JPEG
 //! - `upnp`     : modemde otomatik port acma
+//! - `pano`     : iki cihaz arasinda kopyala-yapistir koprusu
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod host;
 pub mod istemci;
+pub mod pano;
 pub mod kripto;
 pub mod komut;
 pub mod protokol;
@@ -22,6 +24,7 @@ pub mod upnp;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use host::Host;
 pub use istemci::Istemci;
+pub use pano::Pano;
 pub use kripto::{anahtar_hex, hex_anahtar, pin_anahtar, Sifre};
 pub use komut::Komut;
 pub use protokol::{kare_oku, oku_tam, paketle, TAVAN};

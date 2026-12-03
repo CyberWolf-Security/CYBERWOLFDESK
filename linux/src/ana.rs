@@ -648,6 +648,7 @@ impl Ana {
         let son_kare = Arc::clone(&self.son_kare);
         std::thread::spawn(move || {
             // host olarak relay'e baglan (karsi taraf viewer olarak gelene kadar bekler)
+            let mut pano = cwdesk_core::Pano::yeni();
             let mut h = match cwdesk_core::Host::yeni() {
                 Ok(h) => h,
                 Err(_) => return,
@@ -662,6 +663,12 @@ impl Ana {
                             // 1) karsidan gelen komutlari uygula
                             match c.al_tipli() {
                                 Ok((tip, govde)) => {
+                                    if tip == cwdesk_core::istemci::TIP_PANO {
+                                        if let Ok(m) = String::from_utf8(govde) {
+                                            let _ = pano.yaz(&m);
+                                        }
+                                        continue;
+                                    }
                                     if tip == cwdesk_core::istemci::TIP_KOMUT {
                                         if let Some(k) = cwdesk_core::Komut::json_coz(&govde) {
                                             h.uygula(&k);
@@ -673,6 +680,10 @@ impl Ana {
                                     if e.kind() == std::io::ErrorKind::WouldBlock =>
                                 {}
                                 Err(_) => break,
+                            }
+                            // 1b) pano degistiyse karsi tarafa yolla
+                            if let Some(m) = pano.oku_degisen() {
+                                let _ = c.veri(cwdesk_core::istemci::TIP_PANO, m.as_bytes());
                             }
                             // 2) 60 msde bir ekran karesi gonder
                             if son.elapsed().as_millis() >= 60 {
@@ -741,6 +752,13 @@ impl Ana {
                 };
                 match sonuc {
                     Some(Ok((tip, govde))) => {
+                        if tip == cwdesk_core::istemci::TIP_PANO {
+                            if let Ok(m) = String::from_utf8(govde) {
+                                let mut p = cwdesk_core::Pano::yeni();
+                                let _ = p.yaz(&m);
+                            }
+                            continue;
+                        }
                         if tip == cwdesk_core::istemci::TIP_KARE {
                             if let Ok(mut k) = son_kare.lock() {
                                 *k = Some(govde);
