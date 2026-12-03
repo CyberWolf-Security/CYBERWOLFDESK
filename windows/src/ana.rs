@@ -1123,53 +1123,53 @@ impl Ana {
     // ---------------- 2. cihaz listesi ----------------
     /// Google hesap karti (cihaz ekraninin altinda).
     fn hesap_karti(&mut self, ui: &mut egui::Ui) {
-        // hesap karti (Google girisi buradan da yapilir)
+        // kompakt tek satir: nokta · Google · durum · buton
+        let bagli = self.google.giris_var();
         egui::Frame::none()
             .fill(KART)
-            .rounding(egui::Rounding::same(10.0))
-            .inner_margin(egui::Margin::same(12.0))
+            .rounding(egui::Rounding::same(9.0))
+            .inner_margin(egui::Margin::symmetric(11.0, 8.0))
             .show(ui, |ui| {
+                ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    let bagli = self.google.giris_var();
+                    let c = ui.cursor();
                     nabiz(
                         ui.painter(),
-                        egui::pos2(ui.cursor().left() + 6.0, ui.cursor().center().y),
+                        egui::pos2(c.left() + 5.0, c.center().y),
                         bagli,
                         ui.input(|i| i.time) as f32,
                     );
-                    ui.add_space(18.0);
-                    ui.vertical(|ui| {
-                        if bagli {
-                            let ad = if self.google.email.is_empty() {
-                                "Google hesabi bagli".to_string()
+                    ui.add_space(16.0);
+                    ui.label(egui::RichText::new("Google").color(METIN).size(12.5));
+                    ui.label(
+                        egui::RichText::new(if bagli {
+                            if self.google.email.is_empty() {
+                                "bagli"
                             } else {
-                                self.google.email.clone()
-                            };
-                            ui.label(egui::RichText::new(ad).color(METIN).size(13.0));
-                            ui.label(egui::RichText::new("cihazlar bu hesaba bagli")
-                                .color(SOLUK).size(11.0));
+                                self.google.email.as_str()
+                            }
                         } else {
-                            ui.label(egui::RichText::new("Google hesabi bagli degil")
-                                .color(METIN).size(13.0));
-                            ui.label(egui::RichText::new("cihazlarini gormek icin giris yap")
-                                .color(SOLUK).size(11.0));
-                        }
-                    });
+                            "bagli degil"
+                        })
+                        .color(if bagli { YESIL } else { SOLUK })
+                        .size(11.0),
+                    );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if bagli {
-                            if ui.add(duz_buton("cikis", SOLUK, 84.0)).clicked() {
+                            if ui.add(duz_buton("cikis", SOLUK, 62.0)).clicked() {
                                 self.google.cikis();
                                 self.durum = "hesaptan cikildi".into();
                                 self.durum_iyi = true;
                             }
-                        } else {
-                            if ui.add(ana_buton("Google ile giris yap", 176.0)).clicked() {
-                                self.google_giris();
-                            }
-                            if self.giris_bekliyor {
-                                ui.label(egui::RichText::new("onay bekleniyor...")
-                                    .color(ALTIN).size(11.0));
-                            }
+                        } else if ui.add(ana_buton("giris yap", 100.0)).clicked() {
+                            self.google_giris();
+                        }
+                        if self.giris_bekliyor {
+                            ui.label(
+                                egui::RichText::new("onay bekleniyor")
+                                    .color(ALTIN)
+                                    .size(10.5),
+                            );
                         }
                     });
                 });
