@@ -16,7 +16,7 @@ pub const ZEMIN: egui::Color32 = egui::Color32::from_rgb(11, 12, 14);
 pub const YUZEY: egui::Color32 = egui::Color32::from_rgb(18, 19, 23);
 pub const KART: egui::Color32 = egui::Color32::from_rgb(23, 25, 30);
 pub const METIN: egui::Color32 = egui::Color32::from_rgb(228, 230, 236);
-pub const SOLUK: egui::Color32 = egui::Color32::from_rgb(128, 132, 144);
+pub const SOLUK: egui::Color32 = egui::Color32::from_rgb(156, 161, 174);
 pub const YESIL: egui::Color32 = egui::Color32::from_rgb(92, 200, 132);
 pub const KIRMIZI: egui::Color32 = egui::Color32::from_rgb(216, 92, 92);
 
@@ -40,6 +40,52 @@ pub fn gradyan_zemin(p: &egui::Painter, r: egui::Rect) {
             c,
         );
     }
+}
+
+/// Radyal vinyet + ust-altin isik efekti.
+pub fn vinyet(p: &egui::Painter, r: egui::Rect) {
+    // ust-altin hale
+    let merkez = egui::pos2(r.center().x, r.top() + r.height() * 0.10);
+    let ad = 14;
+    for i in (0..ad).rev() {
+        let t = i as f32 / ad as f32;
+        let yar = r.width() * 0.50 * t + 10.0;
+        let a = (2.0 * (1.0 - t)) as u8;
+        if a == 0 { continue; }
+        p.circle_filled(merkez, yar, egui::Color32::from_rgba_unmultiplied(212, 175, 55, a));
+    }
+    // kenar vinyet
+    for i in 0..8 {
+        let t = i as f32 / 8.0;
+        let ic = r.shrink(t * 80.0);
+        let a = (5.0 * (1.0 - t)) as u8;
+        if a == 0 { continue; }
+        p.rect_stroke(ic, 0.0, egui::Stroke::new(16.0, egui::Color32::from_rgba_unmultiplied(0, 0, 0, a)));
+    }
+}
+
+/// Kose aksanlari (4 kose L sekli).
+pub fn kose_aksani(p: &egui::Painter, r: egui::Rect, uz: f32, renk: egui::Color32) {
+    let s = egui::Stroke::new(1.4, renk);
+    for (c, dx, dy) in [
+        (r.left_top(), 1.0, 1.0),
+        (r.right_top(), -1.0, 1.0),
+        (r.left_bottom(), 1.0, -1.0),
+        (r.right_bottom(), -1.0, -1.0),
+    ] {
+        p.line_segment([c, egui::pos2(c.x + uz * dx, c.y)], s);
+        p.line_segment([c, egui::pos2(c.x, c.y + uz * dy)], s);
+    }
+}
+
+/// Nabiz noktasi (cevrimici/cevrimdisi).
+pub fn nabiz(p: &egui::Painter, merkez: egui::Pos2, canli: bool, t: f32) {
+    let (renk, taban) = if canli { (YESIL, 3.2) } else { (KIRMIZI, 2.4) };
+    if canli {
+        let r = taban + 3.0 + (t * 6.0) % 4.0;
+        p.circle_filled(merkez, r, egui::Color32::from_rgba_unmultiplied(renk.r(), renk.g(), renk.b(), 26));
+    }
+    p.circle_filled(merkez, taban, renk);
 }
 
 /// Yumusak golge (kartlarin altina).
@@ -99,14 +145,14 @@ pub fn menu_oge(
         egui::pos2(rect.left() + 16.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         ikon,
-        egui::FontId::proportional(14.0),
+        egui::FontId::proportional(15.5),
         if sec { ALTIN } else { SOLUK },
     );
     p.text(
         egui::pos2(rect.left() + 40.0, rect.center().y),
         egui::Align2::LEFT_CENTER,
         ad,
-        egui::FontId::proportional(13.5),
+        egui::FontId::proportional(15.0),
         yazi,
     );
     if sec {
@@ -141,23 +187,62 @@ pub fn tema(ctx: &egui::Context) {
 }
 
 fn duz_buton(metin: &str, renk: egui::Color32, gen: f32) -> egui::Button<'static> {
-    egui::Button::new(egui::RichText::new(metin.to_string()).color(renk).size(12.5))
+    egui::Button::new(egui::RichText::new(metin.to_string()).color(renk).size(14.0))
         .fill(egui::Color32::from_rgb(26, 28, 33))
         .rounding(6.0)
         .min_size(egui::vec2(gen, 28.0))
 }
 
 /// Altin dolgulu birincil buton.
-fn ana_buton(metin: &str, gen: f32) -> egui::Button<'static> {
-    egui::Button::new(
-        egui::RichText::new(metin.to_string())
-            .color(egui::Color32::from_rgb(16, 16, 18))
-            .size(12.5)
-            .strong(),
-    )
-    .fill(ALTIN)
-    .rounding(6.0)
-    .min_size(egui::vec2(gen, 30.0))
+fn ana_buton(metin: &str, genislik: f32) -> impl egui::Widget + '_ {
+    move |ui: &mut egui::Ui| -> egui::Response {
+        let yuk = 40.0;
+        let (r, mut resp) = ui.allocate_exact_size(
+            egui::vec2(genislik, yuk),
+            egui::Sense::click(),
+        );
+        let h = ui.ctx().animate_bool(resp.id.with("h"), resp.hovered());
+        let p = ui.painter();
+        // golge
+        golge(p, r, 9.0);
+        // gradyanli altin (ust parlak, alt koyu)
+        let ust = egui::Color32::from_rgb(
+            (212.0 + h * 22.0) as u8,
+            (175.0 + h * 22.0) as u8,
+            (55.0 + h * 26.0) as u8,
+        );
+        let alt = egui::Color32::from_rgb(
+            (168.0 + h * 18.0) as u8,
+            (136.0 + h * 18.0) as u8,
+            (34.0 + h * 20.0) as u8,
+        );
+        let ad = 14;
+        for i in 0..ad {
+            let t = i as f32 / (ad - 1) as f32;
+            let c = egui::Color32::from_rgb(
+                (ust.r() as f32 * (1.0 - t) + alt.r() as f32 * t) as u8,
+                (ust.g() as f32 * (1.0 - t) + alt.g() as f32 * t) as u8,
+                (ust.b() as f32 * (1.0 - t) + alt.b() as f32 * t) as u8,
+            );
+            let y0 = r.top() + r.height() * i as f32 / ad as f32;
+            let y1 = r.top() + r.height() * (i + 1) as f32 / ad as f32;
+            p.rect_filled(
+                egui::Rect::from_min_max(egui::pos2(r.left(), y0), egui::pos2(r.right(), y1 + 1.0)),
+                0.0, c,
+            );
+        }
+        // ust parlak cizgi
+        p.line_segment(
+            [egui::pos2(r.left() + 10.0, r.top() + 0.8), egui::pos2(r.right() - 10.0, r.top() + 0.8)],
+            egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 255, 255, 90)),
+        );
+        p.text(r.center(), egui::Align2::CENTER_CENTER, metin,
+            egui::FontId::proportional(14.0), egui::Color32::from_rgb(18, 16, 10));
+        if resp.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        resp
+    }
 }
 
 // ---------------------------------------------------------------- veri
@@ -556,18 +641,18 @@ impl eframe::App for Ana {
                                         }
                                     });
                             }
-                            ui.label(egui::RichText::new("●").color(YESIL).size(10.0));
+                            ui.label(egui::RichText::new("●").color(YESIL).size(11.5));
                         } else {
                             ui.label(
                                 egui::RichText::new(&self.kayit.kendi_kod)
                                     .color(ALTIN)
-                                    .size(17.0)
+                                    .size(16.0)
                                     .strong(),
                             );
                             ui.label(
                                 egui::RichText::new("bu cihazin kodu")
                                     .color(SOLUK)
-                                    .size(11.0),
+                                    .size(12.5),
                             );
                         }
                     });
@@ -587,13 +672,13 @@ impl eframe::App for Ana {
                     ui.label(
                         egui::RichText::new(&self.durum)
                             .color(if self.durum_iyi { YESIL } else { KIRMIZI })
-                            .size(11.0),
+                            .size(12.5),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
                             egui::RichText::new(format!("AEAD sifreli · v{}", cwdesk_core::SURUM))
                                 .color(SOLUK)
-                                .size(10.5),
+                                .size(12.0),
                         );
                     });
                 });
@@ -625,6 +710,7 @@ impl eframe::App for Ana {
             )
             .show(ctx, |ui| {
                 gradyan_zemin(ui.painter(), ui.max_rect());
+                vinyet(ui.painter(), ui.max_rect());
                 match self.ekran {
                 Ekran::Giris => self.giris_ekrani(ui),
                 Ekran::Cihazlar => self.cihaz_ekrani(ui, ctx),
@@ -640,162 +726,113 @@ impl Ana {
     // ---------------- 1. giris ekrani ----------------
     fn giris_ekrani(&mut self, ui: &mut egui::Ui) {
         let tam = ui.available_rect_before_wrap();
-        let sol_w = (tam.width() * 0.44).clamp(280.0, 460.0);
+        let sol_w = (tam.width() * 0.42).clamp(260.0, 420.0);
 
-        // ------- SOL: marka paneli -------
+        // ------- SOL: marka paneli (sadece arka plan + amblem) -------
         let sol = egui::Rect::from_min_size(tam.min, egui::vec2(sol_w, tam.height()));
         let p = ui.painter();
-        // sol panel koyu cam
         p.rect_filled(sol, 0.0, egui::Color32::from_rgb(13, 14, 18));
-        // altin dikey serit
         p.rect_filled(
             egui::Rect::from_min_max(
-                egui::pos2(sol.right() - 1.5, sol.top()),
+                egui::pos2(sol.right() - 1.0, sol.top()),
                 egui::pos2(sol.right(), sol.bottom()),
             ),
             0.0,
             egui::Color32::from_rgba_unmultiplied(212, 175, 55, 90),
         );
-        // amblem
         let am = egui::Rect::from_center_size(
-            egui::pos2(sol.center().x, sol.top() + sol.height() * 0.30),
-            egui::vec2(96.0, 96.0),
+            egui::pos2(sol.center().x, sol.top() + 130.0),
+            egui::vec2(88.0, 88.0),
         );
-        p.rect_filled(am, 24.0, egui::Color32::from_rgba_unmultiplied(212, 175, 55, 22));
-        p.rect_stroke(am, 24.0, egui::Stroke::new(1.6, ALTIN));
+        p.rect_filled(am, 22.0, egui::Color32::from_rgba_unmultiplied(212, 175, 55, 20));
+        p.rect_stroke(am, 22.0, egui::Stroke::new(1.5, ALTIN));
         if let Some(t) = &self.logo {
             let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-            p.image(t.id(), am.shrink(14.0), uv, egui::Color32::WHITE);
-        } else {
-            p.text(am.center(), egui::Align2::CENTER_CENTER, "W",
-                   egui::FontId::proportional(46.0), ALTIN);
+            p.image(t.id(), am.shrink(13.0), uv, egui::Color32::WHITE);
         }
-        p.text(
-            egui::pos2(sol.center().x, am.bottom() + 34.0),
-            egui::Align2::CENTER_CENTER,
-            "CYBERWOLF",
-            egui::FontId::proportional(27.0),
-            METIN,
-        );
-        p.text(
-            egui::pos2(sol.center().x, am.bottom() + 62.0),
-            egui::Align2::CENTER_CENTER,
-            "D  E  S  K",
-            egui::FontId::proportional(12.0),
-            ALTIN,
-        );
-        p.text(
-            egui::pos2(sol.center().x, am.bottom() + 92.0),
-            egui::Align2::CENTER_CENTER,
-            "cihazlarina her yerden baglan",
-            egui::FontId::proportional(11.0),
-            SOLUK,
-        );
-        // alt imza
-        p.text(
-            egui::pos2(sol.center().x, sol.bottom() - 26.0),
-            egui::Align2::CENTER_CENTER,
-            "CYBERWOLF SECURITY · cyberwolfsec.com",
-            egui::FontId::proportional(8.5),
-            SOLUK,
-        );
+        p.text(egui::pos2(sol.center().x, am.bottom() + 28.0),
+            egui::Align2::CENTER_CENTER, "CYBERWOLF",
+            egui::FontId::proportional(16.0), METIN);
+        p.text(egui::pos2(sol.center().x, am.bottom() + 52.0),
+            egui::Align2::CENTER_CENTER, "D  E  S  K",
+            egui::FontId::proportional(12.5), ALTIN);
+        p.text(egui::pos2(sol.center().x, am.bottom() + 78.0),
+            egui::Align2::CENTER_CENTER, "cihazlarina her yerden baglan",
+            egui::FontId::proportional(12.0), SOLUK);
+        p.text(egui::pos2(sol.center().x, sol.bottom() - 24.0),
+            egui::Align2::CENTER_CENTER, "CYBERWOLF SECURITY",
+            egui::FontId::proportional(11.0), SOLUK);
 
-        // ------- SAG: giris karti -------
+        // ------- SAG: giris karti (otomatik yukseklik, tasma yok) -------
         let sag = egui::Rect::from_min_max(
             egui::pos2(sol.right() + 1.0, tam.top()),
-            tam.max,
+            egui::pos2(tam.right(), tam.bottom()),
         );
-        let kart_g = egui::vec2((sag.width() - 80.0).clamp(300.0, 400.0), 372.0);
-        let kart = egui::Rect::from_center_size(sag.center(), kart_g);
-        let p = ui.painter();
-        golge(p, kart, 14.0);
-        p.rect_filled(kart, 14.0, egui::Color32::from_rgb(20, 22, 27));
-        p.rect_stroke(kart, 14.0, egui::Stroke::new(1.0,
-            egui::Color32::from_rgba_unmultiplied(255, 255, 255, 22)));
-
-        let mut alt = ui.child_ui(
-            kart.shrink2(egui::vec2(28.0, 26.0)),
-            egui::Layout::top_down(egui::Align::Center),
+        let mut alan = ui.child_ui(
+            egui::Rect::from_center_size(
+                sag.center(),
+                egui::vec2((sag.width() - 64.0).clamp(300.0, 372.0), sag.height() - 40.0),
+            ),
+            egui::Layout::top_down(egui::Align::Min),
             None,
         );
-        let ui = &mut alt;
+        let ui = &mut alan;
 
-        ui.label(egui::RichText::new("OTURUM AC").color(SOLUK).size(9.0));
-        ui.add_space(4.0);
-        ui.label(egui::RichText::new("Hos geldin").color(METIN).size(21.0).strong());
-        ui.add_space(3.0);
-        ui.label(
-            egui::RichText::new("devam etmek icin bir yontem sec")
-                .color(SOLUK)
-                .size(10.5),
-        );
-        ui.add_space(22.0);
+        egui::Frame::none()
+            .fill(KART)
+            .rounding(egui::Rounding::same(14.0))
+            .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255, 255, 255, 22)))
+            .inner_margin(egui::Margin::same(26.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(egui::RichText::new("OTURUM AC").color(SOLUK).size(11.5));
+                ui.add_space(3.0);
+                ui.label(egui::RichText::new("Hos geldin").color(METIN).size(16.0).strong());
+                ui.add_space(2.0);
+                ui.label(egui::RichText::new("devam etmek icin bir yontem sec")
+                    .color(SOLUK).size(11.5));
+                ui.add_space(18.0);
 
-        if ui.add(ana_buton("Google ile giris yap", kart.width() - 56.0)).clicked() {
-            self.google_giris();
-        }
-        if self.giris_bekliyor {
-            ui.add_space(6.0);
-            ui.label(egui::RichText::new("tarayicida onay bekleniyor...")
-                .color(ALTIN).size(10.0));
-        }
+                if ui.add(ana_buton("Google ile giris yap", ui.available_width())).clicked() {
+                    self.google_giris();
+                }
+                if self.giris_bekliyor {
+                    ui.add_space(6.0);
+                    ui.label(egui::RichText::new("tarayicida onay bekleniyor...")
+                        .color(ALTIN).size(11.5));
+                }
 
-        ui.add_space(16.0);
-        // ayirici + "veya"
-        let (c, _) = ui.allocate_exact_size(
-            egui::vec2(kart.width() - 56.0, 14.0), egui::Sense::hover());
-        let p = ui.painter();
-        p.line_segment([egui::pos2(c.left(), c.center().y),
-                        egui::pos2(c.center().x - 22.0, c.center().y)],
-                       egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255,255,255,20)));
-        p.line_segment([egui::pos2(c.center().x + 22.0, c.center().y),
-                        egui::pos2(c.right(), c.center().y)],
-                       egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255,255,255,20)));
-        p.text(c.center(), egui::Align2::CENTER_CENTER, "veya",
-               egui::FontId::proportional(9.0), SOLUK);
+                ui.add_space(14.0);
+                ui.separator();
+                ui.add_space(14.0);
 
-        ui.add_space(16.0);
-        if ui.add(duz_buton("Kod ile devam et", METIN, kart.width() - 56.0)).clicked() {
-            self.ekran = Ekran::Cihazlar;
-        }
+                if ui.add(duz_buton("Kod ile devam et", METIN, ui.available_width())).clicked() {
+                    self.ekran = Ekran::Cihazlar;
+                }
 
-        ui.add_space(24.0);
-        ui.label(egui::RichText::new("BU CIHAZIN KODU").color(SOLUK).size(8.5));
-        ui.add_space(4.0);
-        // kod kutusu
-        let (kb, _) = ui.allocate_exact_size(
-            egui::vec2(kart.width() - 56.0, 48.0), egui::Sense::hover());
-        let p = ui.painter();
-        p.rect_filled(kb, 9.0, egui::Color32::from_rgb(14, 15, 19));
-        p.rect_stroke(kb, 9.0, egui::Stroke::new(1.0,
-            egui::Color32::from_rgba_unmultiplied(212, 175, 55, 70)));
-        p.text(kb.center(), egui::Align2::CENTER_CENTER, &self.kayit.kendi_kod,
-               egui::FontId::monospace(22.0), ALTIN);
+                ui.add_space(20.0);
+                ui.label(egui::RichText::new("BU CIHAZIN KODU").color(SOLUK).size(11.0));
+                ui.add_space(5.0);
+                egui::Frame::none()
+                    .fill(egui::Color32::from_rgb(14, 15, 19))
+                    .rounding(egui::Rounding::same(9.0))
+                    .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(212, 175, 55, 80)))
+                    .inner_margin(egui::Margin::symmetric(10.0, 10.0))
+                    .show(ui, |ui| {
+                        ui.vertical_centered(|ui| {
+                            ui.label(egui::RichText::new(&self.kayit.kendi_kod)
+                                .color(ALTIN).size(16.0).monospace());
+                        });
+                    });
 
-        // QR kod (cihaz kodu)
-        ui.add_space(14.0);
-        if self.qr_doku.is_none() {
-            let k = format!("cwdesk://{}", self.kayit.kendi_kod);
-            self.qr_doku = qr_doku(ui.ctx(), &k, "cihazqr");
-        }
-        if let Some(t) = &self.qr_doku {
-            let (q, _) = ui.allocate_exact_size(egui::vec2(112.0, 112.0), egui::Sense::hover());
-            let pp = ui.painter();
-            pp.rect_filled(q.expand(6.0), 10.0, egui::Color32::from_rgb(245, 246, 248));
-            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-            pp.image(t.id(), q, uv, egui::Color32::WHITE);
-        } else {
-            ui.label(egui::RichText::new("QR olusturulamadi").color(SOLUK).size(9.0));
-        }
-
-        if self.google.client_id.trim().is_empty() {
-            ui.add_space(12.0);
-            ui.label(egui::RichText::new("Google client_id")
-                .color(SOLUK).size(8.5));
-            ui.add(egui::TextEdit::singleline(&mut self.google.client_id)
-                .hint_text("xxxxx.apps.googleusercontent.com")
-                .desired_width(kart.width() - 56.0));
-        }
+                if self.google.client_id.trim().is_empty() {
+                    ui.add_space(12.0);
+                    ui.label(egui::RichText::new("Google client_id").color(SOLUK).size(11.0));
+                    ui.add(egui::TextEdit::singleline(&mut self.google.client_id)
+                        .hint_text("xxxxx.apps.googleusercontent.com")
+                        .desired_width(ui.available_width()));
+                }
+            });
     }
 
     // ---------------- 2. cihaz listesi ----------------
@@ -833,7 +870,7 @@ impl Ana {
                     }
                 ))
                 .color(SOLUK)
-                .size(11.0),
+                .size(12.5),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let e = if self.ekle_acik { "Kapat" } else { "+ Cihaz" };
@@ -856,7 +893,7 @@ impl Ana {
                         ui.label(
                             egui::RichText::new(format!("{} (bu cihaz)", self.kayit.kendi_ad))
                                 .color(METIN)
-                                .size(13.5)
+                                .size(15.0)
                                 .strong(),
                         );
                         ui.label(
@@ -865,11 +902,11 @@ impl Ana {
                                 self.kayit.kendi_kod
                             ))
                             .color(SOLUK)
-                            .size(11.0),
+                            .size(12.5),
                         );
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(egui::RichText::new("●").color(YESIL).size(11.0));
+                        ui.label(egui::RichText::new("●").color(YESIL).size(12.5));
                     });
                 });
             });
@@ -883,7 +920,7 @@ impl Ana {
             ui.label(
                 egui::RichText::new("baska cihaz yok - asagidan kod ile baglan veya + Cihaz")
                     .color(SOLUK)
-                    .size(11.0),
+                    .size(12.5),
             );
         }
 
@@ -902,7 +939,7 @@ impl Ana {
                                     ui.label(
                                         egui::RichText::new(&c.ad)
                                             .color(METIN)
-                                            .size(13.5)
+                                            .size(15.0)
                                             .strong(),
                                     );
                                     ui.label(
@@ -911,7 +948,7 @@ impl Ana {
                                             c.host, c.port
                                         ))
                                         .color(SOLUK)
-                                        .size(11.0),
+                                        .size(12.5),
                                     );
                                 });
                                 ui.with_layout(
@@ -951,7 +988,7 @@ impl Ana {
                 .rounding(egui::Rounding::same(10.0))
                 .inner_margin(egui::Margin::same(16.0))
                 .show(ui, |ui| {
-                    ui.label(egui::RichText::new("KARSI CIHAZIN KODU").color(SOLUK).size(8.5));
+                    ui.label(egui::RichText::new("KARSI CIHAZIN KODU").color(SOLUK).size(11.0));
                     ui.add_space(5.0);
                     ui.horizontal(|ui| {
                         let y = ui.add(
@@ -981,7 +1018,7 @@ impl Ana {
                                 self.durum_iyi = false;
                             }
                         }
-                        ui.label(egui::RichText::new("adres/port gerekmez").color(SOLUK).size(9.0));
+                        ui.label(egui::RichText::new("adres/port gerekmez").color(SOLUK).size(11.5));
                     });
                 });
         }
@@ -993,7 +1030,7 @@ impl Ana {
         ui.label(
             egui::RichText::new("Kod ile baglan")
                 .color(METIN)
-                .size(14.0)
+                .size(15.5)
                 .strong(),
         );
         ui.add_space(8.0);
@@ -1044,13 +1081,13 @@ impl Ana {
                     ui.label(
                         egui::RichText::new("Telefonla okutun")
                             .color(METIN)
-                            .size(11.5),
+                            .size(13.0),
                     );
                     ui.add_space(3.0);
                     ui.label(
                         egui::RichText::new(format!("cwdesk://{}", self.kayit.kendi_kod))
                             .color(SOLUK)
-                            .size(10.5),
+                            .size(12.0),
                     );
                 });
             });
@@ -1154,14 +1191,14 @@ impl Ana {
             p.image(t.id(), r.shrink(7.0), uv, egui::Color32::WHITE);
         } else {
             p.text(r.center(), egui::Align2::CENTER_CENTER, "W",
-                egui::FontId::proportional(22.0), ALTIN);
+                egui::FontId::proportional(16.0), ALTIN);
         }
 
         ui.add_space(12.0);
-        ui.label(egui::RichText::new("CYBERWOLF").color(METIN).size(15.0).strong());
-        ui.label(egui::RichText::new("D E S K").color(ALTIN).size(9.0));
+        ui.label(egui::RichText::new("CYBERWOLF").color(METIN).size(16.0).strong());
+        ui.label(egui::RichText::new("D E S K").color(ALTIN).size(11.5));
         ui.add_space(6.0);
-        ui.label(egui::RichText::new("secure remote").color(SOLUK).size(8.5));
+        ui.label(egui::RichText::new("secure remote").color(SOLUK).size(11.0));
         ui.add_space(18.0);
 
         // ince altin ayirici
@@ -1187,13 +1224,13 @@ impl Ana {
 
         ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
             ui.label(egui::RichText::new(format!("v{} · AEAD", cwdesk_core::SURUM))
-                .color(SOLUK).size(8.5));
+                .color(SOLUK).size(11.0));
             ui.add_space(3.0);
             let eposta = if self.google.giris_var() {
                 if self.google.email.is_empty() { "bagli hesap".to_string() }
                 else { self.google.email.clone() }
             } else { "hesapsiz".to_string() };
-            ui.label(egui::RichText::new(eposta).color(METIN).size(9.5));
+            ui.label(egui::RichText::new(eposta).color(METIN).size(11.5));
             ui.add_space(3.0);
             let (n, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0),
                 egui::Sense::hover());
@@ -1204,8 +1241,8 @@ impl Ana {
 
     /// Dosya transferi ekrani.
     fn dosya_ekrani(&mut self, ui: &mut egui::Ui) {
-        ui.label(egui::RichText::new("DOSYA TRANSFERI").color(ALTIN).size(15.0).strong());
-        ui.label(egui::RichText::new("dosyalari bu alana surukleyip birak").color(SOLUK).size(10.5));
+        ui.label(egui::RichText::new("DOSYA TRANSFERI").color(ALTIN).size(16.0).strong());
+        ui.label(egui::RichText::new("dosyalari bu alana surukleyip birak").color(SOLUK).size(12.0));
         ui.add_space(14.0);
 
         let yuk = ui.available_height() * 0.34;
@@ -1220,14 +1257,14 @@ impl Ana {
             rect.center() - egui::vec2(0.0, 8.0),
             egui::Align2::CENTER_CENTER,
             "dosyalari birak",
-            egui::FontId::proportional(13.0),
+            egui::FontId::proportional(14.5),
             SOLUK,
         );
         d.text(
             rect.center() + egui::vec2(0.0, 12.0),
             egui::Align2::CENTER_CENTER,
             "iki yonlu · uctan uca sifreli",
-            egui::FontId::proportional(9.5),
+            egui::FontId::proportional(11.5),
             SOLUK,
         );
 
@@ -1247,7 +1284,7 @@ impl Ana {
 
         ui.add_space(14.0);
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("KUYRUK").color(METIN).size(11.0).strong());
+            ui.label(egui::RichText::new("KUYRUK").color(METIN).size(12.5).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if !self.dosyalar.is_empty()
                     && ui.add(duz_buton("temizle", SOLUK, 74.0)).clicked()
@@ -1257,14 +1294,14 @@ impl Ana {
                 ui.label(
                     egui::RichText::new(format!("{} dosya", self.dosyalar.len()))
                         .color(SOLUK)
-                        .size(9.5),
+                        .size(11.5),
                 );
             });
         });
         ui.add_space(6.0);
 
         if self.dosyalar.is_empty() {
-            ui.label(egui::RichText::new("henuz dosya yok").color(SOLUK).size(10.5));
+            ui.label(egui::RichText::new("henuz dosya yok").color(SOLUK).size(12.0));
             return;
         }
         let mut sil: Option<usize> = None;
@@ -1278,9 +1315,9 @@ impl Ana {
                         ui.label(
                             egui::RichText::new(if f.yon { "↑" } else { "↓" })
                                 .color(if f.yon { ALTIN } else { YESIL })
-                                .size(13.0),
+                                .size(14.5),
                         );
-                        ui.label(egui::RichText::new(&f.ad).color(METIN).size(11.5));
+                        ui.label(egui::RichText::new(&f.ad).color(METIN).size(13.0));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.add(duz_buton("x", KIRMIZI, 26.0)).clicked() {
                                 sil = Some(i);
@@ -1292,9 +1329,9 @@ impl Ana {
                                     format!("{:.0}%", f.yuzde)
                                 })
                                 .color(if f.bitti { YESIL } else { SOLUK })
-                                .size(9.5),
+                                .size(11.5),
                             );
-                            ui.label(egui::RichText::new(boyut_yazi(f.boyut)).color(SOLUK).size(9.5));
+                            ui.label(egui::RichText::new(boyut_yazi(f.boyut)).color(SOLUK).size(11.5));
                         });
                     });
                     ui.add_space(4.0);
@@ -1314,15 +1351,15 @@ impl Ana {
 
     /// Pano paylasimi ekrani.
     fn pano_ekrani(&mut self, ui: &mut egui::Ui) {
-        ui.label(egui::RichText::new("PANO PAYLASIMI").color(ALTIN).size(15.0).strong());
+        ui.label(egui::RichText::new("PANO PAYLASIMI").color(ALTIN).size(16.0).strong());
         ui.label(
             egui::RichText::new("metni yaz, karsi cihazda yapistir")
                 .color(SOLUK)
-                .size(10.5),
+                .size(12.0),
         );
         ui.add_space(14.0);
 
-        ui.label(egui::RichText::new("GONDERILECEK").color(SOLUK).size(9.0));
+        ui.label(egui::RichText::new("GONDERILECEK").color(SOLUK).size(11.5));
         ui.add(
             egui::TextEdit::multiline(&mut self.pano_metni)
                 .desired_rows(7)
@@ -1342,18 +1379,18 @@ impl Ana {
         });
 
         ui.add_space(18.0);
-        ui.label(egui::RichText::new("GELEN").color(SOLUK).size(9.0));
+        ui.label(egui::RichText::new("GELEN").color(SOLUK).size(11.5));
         egui::Frame::none()
             .fill(YUZEY)
             .rounding(7.0)
             .inner_margin(egui::Margin::same(12.0))
             .show(ui, |ui| {
                 if self.pano_gelen.is_empty() {
-                    ui.label(egui::RichText::new("henuz veri yok").color(SOLUK).size(10.5));
+                    ui.label(egui::RichText::new("henuz veri yok").color(SOLUK).size(12.0));
                 } else {
                     ui.add(
                         egui::Label::new(
-                            egui::RichText::new(&self.pano_gelen).color(METIN).size(11.5),
+                            egui::RichText::new(&self.pano_gelen).color(METIN).size(13.0),
                         )
                         .wrap(),
                     );
@@ -1363,7 +1400,7 @@ impl Ana {
 
     /// Ayarlar ekrani.
     fn ayar_ekrani(&mut self, ui: &mut egui::Ui) {
-        ui.label(egui::RichText::new("AYARLAR").color(ALTIN).size(15.0).strong());
+        ui.label(egui::RichText::new("AYARLAR").color(ALTIN).size(16.0).strong());
         ui.add_space(14.0);
         egui::Frame::none()
             .fill(KART)
@@ -1405,9 +1442,9 @@ impl Ana {
 
 fn satir(ui: &mut egui::Ui, ad: &str, deger: String) {
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new(ad).color(SOLUK).size(10.5));
+        ui.label(egui::RichText::new(ad).color(SOLUK).size(12.0));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(egui::RichText::new(deger).color(METIN).size(11.0).strong());
+            ui.label(egui::RichText::new(deger).color(METIN).size(12.5).strong());
         });
     });
     ui.add_space(7.0);
@@ -1467,16 +1504,16 @@ impl Ana {
                 }
             });
             ui.menu_button("Yardim", |ui| {
-                ui.label(egui::RichText::new("CYBERWOLF DESK").color(ALTIN).size(11.0));
-                ui.label(egui::RichText::new(format!("surum {}", cwdesk_core::SURUM)).color(SOLUK).size(9.5));
+                ui.label(egui::RichText::new("CYBERWOLF DESK").color(ALTIN).size(12.5));
+                ui.label(egui::RichText::new(format!("surum {}", cwdesk_core::SURUM)).color(SOLUK).size(11.5));
                 ui.separator();
                 ui.hyperlink_to("cyberwolfsec.com", "https://cyberwolfsec.com");
-                ui.label(egui::RichText::new("EKSELANSS MAXTEAM").color(SOLUK).size(9.0));
+                ui.label(egui::RichText::new("EKSELANSS MAXTEAM").color(SOLUK).size(11.5));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(egui::RichText::new(if self.google.giris_var() {
                     if self.google.email.is_empty() { "bagli".to_string() } else { self.google.email.clone() }
-                } else { "hesapsiz".to_string() }).color(SOLUK).size(9.0));
+                } else { "hesapsiz".to_string() }).color(SOLUK).size(11.5));
             });
         });
     }
