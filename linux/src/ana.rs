@@ -1123,14 +1123,25 @@ impl Ana {
     // ---------------- 2. cihaz listesi ----------------
     /// Google hesap karti (cihaz ekraninin altinda).
     fn hesap_karti(&mut self, ui: &mut egui::Ui) {
-        // kompakt tek satir: nokta · Google · durum · buton
+        // Kod ile baglan kartiyla birebir ayni yapi
         let bagli = self.google.giris_var();
         egui::Frame::none()
-            .fill(KART)
-            .rounding(egui::Rounding::same(9.0))
-            .inner_margin(egui::Margin::symmetric(11.0, 8.0))
+            .fill(egui::Color32::from_rgb(20, 22, 27))
+            .rounding(egui::Rounding::same(12.0))
+            .inner_margin(egui::Margin::symmetric(16.0, 14.0))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
+                ui.label(egui::RichText::new("Google hesabi").color(METIN).size(15.0).strong());
+                ui.label(
+                    egui::RichText::new(if bagli {
+                        "cihazlarin bu hesaba bagli"
+                    } else {
+                        "cihazlarini gormek icin giris yap"
+                    })
+                    .color(SOLUK)
+                    .size(11.0),
+                );
+                ui.add_space(9.0);
                 ui.horizontal(|ui| {
                     let c = ui.cursor();
                     nabiz(
@@ -1140,7 +1151,6 @@ impl Ana {
                         ui.input(|i| i.time) as f32,
                     );
                     ui.add_space(16.0);
-                    ui.label(egui::RichText::new("Google").color(METIN).size(12.5));
                     ui.label(
                         egui::RichText::new(if bagli {
                             if self.google.email.is_empty() {
@@ -1152,23 +1162,24 @@ impl Ana {
                             "bagli degil"
                         })
                         .color(if bagli { YESIL } else { SOLUK })
-                        .size(11.0),
+                        .size(13.0)
+                        .monospace(),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if bagli {
-                            if ui.add(duz_buton("cikis", SOLUK, 62.0)).clicked() {
+                            if ui.add(duz_buton("cikis", SOLUK, 84.0)).clicked() {
                                 self.google.cikis();
                                 self.durum = "hesaptan cikildi".into();
                                 self.durum_iyi = true;
                             }
-                        } else if ui.add(ana_buton("giris yap", 100.0)).clicked() {
+                        } else if ui.add(ana_buton("Giris yap", 110.0)).clicked() {
                             self.google_giris();
                         }
                         if self.giris_bekliyor {
                             ui.label(
                                 egui::RichText::new("onay bekleniyor")
                                     .color(ALTIN)
-                                    .size(10.5),
+                                    .size(11.0),
                             );
                         }
                     });
