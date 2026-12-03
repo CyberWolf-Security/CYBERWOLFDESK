@@ -94,6 +94,7 @@ impl Host {
                 let _ = self.enigo.text(s);
             }
             Komut::Ping { .. } | Komut::Boyut { .. } => {}
+            _ => {}
         }
     }
 
