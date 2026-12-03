@@ -10,6 +10,7 @@
 //! - `host`     : gelen komutlari uygular (fare/klavye) + ekran JPEG
 //! - `upnp`     : modemde otomatik port acma
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod host;
 pub mod istemci;
 pub mod kripto;
@@ -18,6 +19,7 @@ pub mod protokol;
 pub mod relay;
 pub mod upnp;
 
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use host::Host;
 pub use istemci::Istemci;
 pub use kripto::{anahtar_hex, hex_anahtar, pin_anahtar, Sifre};

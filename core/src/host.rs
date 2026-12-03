@@ -12,6 +12,7 @@ pub struct Host {
     enigo: enigo::Enigo,
     ekran: usize,
     kalite: u8,
+    monitor: Option<xcap::Monitor>,
 }
 
 impl Host {
@@ -22,7 +23,8 @@ impl Host {
         Ok(Self {
             enigo,
             ekran: 0,
-            kalite: 60,
+            monitor: None,
+            kalite: 45,
         })
     }
 
@@ -83,29 +85,34 @@ impl Host {
     }
 
     /// Birincil ekranin piksel boyutu (genislik, yukseklik).
-    pub fn boyut(&self) -> Result<(u32, u32), String> {
-        let ekranlar = xcap::Monitor::all().map_err(|e| format!("ekran yok: {e:?}"))?;
-        let m = ekranlar
-            .get(self.ekran)
-            .or_else(|| ekranlar.first())
-            .ok_or_else(|| "ekran bulunamadi".to_string())?;
-        let w = m.width().map_err(|e| format!("{e:?}"))?;
-        let h = m.height().map_err(|e| format!("{e:?}"))?;
-        Ok((w, h))
+    pub fn boyut(&mut self) -> Result<(u32, u32), String> {
+        // xcap API'si platforma gore farkli tip donduruyor; goruntuden olcelim.
+        if self.monitor.is_none() {
+            let ekranlar = xcap::Monitor::all().map_err(|e| format!("ekran yok: {e:?}"))?;
+            self.monitor = ekranlar.into_iter().nth(self.ekran);
+        }
+        let m = self.monitor.as_ref().ok_or_else(|| "ekran bulunamadi".to_string())?;
+        let img = m.capture_image().map_err(|e| format!("yakalama: {e:?}"))?;
+        Ok((img.width(), img.height()))
     }
 
     /// Ekranin JPEG karesi (kalite `self.kalite`).
+    /// Monitor bir kez alinip saklanir — her karede `Monitor::all()` pahaliydi.
     pub fn ekran_jpeg(&mut self) -> Result<Vec<u8>, String> {
-        let ekranlar = xcap::Monitor::all().map_err(|e| format!("ekran yok: {e:?}"))?;
-        let m = ekranlar
-            .get(self.ekran)
-            .or_else(|| ekranlar.first())
-            .ok_or_else(|| "ekran bulunamadi".to_string())?;
+        if self.monitor.is_none() {
+            let ekranlar = xcap::Monitor::all().map_err(|e| format!("ekran yok: {e:?}"))?;
+            let m = ekranlar
+                .into_iter()
+                .nth(self.ekran)
+                .ok_or_else(|| "ekran bulunamadi".to_string())?;
+            self.monitor = Some(m);
+        }
+        let m = self.monitor.as_ref().unwrap();
         let img = m.capture_image().map_err(|e| format!("yakalama: {e:?}"))?;
 
         // olcek: cok buyuk ekranlari kucult (bant tasarrufu)
         let (gw, gh) = (img.width(), img.height());
-        let en_fazla = 1600u32;
+        let en_fazla = 1280u32;
         let gorsel = if gw > en_fazla {
             let oran = en_fazla as f64 / gw as f64;
             let yh = (gh as f64 * oran) as u32;

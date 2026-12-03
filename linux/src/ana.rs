@@ -674,8 +674,8 @@ impl Ana {
                                 {}
                                 Err(_) => break,
                             }
-                            // 2) 120 ms'de bir ekran karesi gonder
-                            if son.elapsed().as_millis() >= 120 {
+                            // 2) 60 msde bir ekran karesi gonder
+                            if son.elapsed().as_millis() >= 60 {
                                 son = std::time::Instant::now();
                                 if let Ok(j) = h.ekran_jpeg() {
                                     match c.veri(cwdesk_core::istemci::TIP_KARE, &j) {
@@ -851,7 +851,7 @@ impl eframe::App for Ana {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
-        ctx.request_repaint_after(std::time::Duration::from_millis(600));
+        ctx.request_repaint_after(std::time::Duration::from_millis(33));
         if self.logo.is_none() {
             self.logo = logo_yukle(ctx);
         }
