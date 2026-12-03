@@ -272,7 +272,7 @@ pub struct Kayit {
 /// Pencere dugmeleri: kucult · tam ekran · kapat (sag ust kose, her zaman gorunur).
 fn pencere_dugmeleri(ctx: &egui::Context) {
     egui::Area::new(egui::Id::new("pencere-dugmeleri"))
-        .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-10.0, 8.0))
+        .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-8.0, -8.0))
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
             egui::Frame::none()
@@ -856,7 +856,8 @@ impl eframe::App for Ana {
                 });
             });
 
-        // ---- alt bar ----
+        // ---- alt bar ---- (tam ekranda gizlenir)
+        if !ctx.input(|i| i.viewport().fullscreen.unwrap_or(false)) {
         egui::TopBottomPanel::bottom("alt")
             .exact_height(30.0)
             .frame(
@@ -880,6 +881,7 @@ impl eframe::App for Ana {
                     });
                 });
             });
+        }
 
         // ---------------- menu cubugu ----------------
         if !self.bagli {
@@ -1341,6 +1343,7 @@ impl Ana {
         ui.add_space(12.0);
 
         // ================= 3) QR ILE BAGLAN =================
+        ui.add_space(8.0);
         egui::Frame::none()
             .fill(egui::Color32::from_rgb(20, 22, 27))
             .rounding(egui::Rounding::same(12.0))
