@@ -278,6 +278,10 @@ fn sunucu(
         }
     };
     let mon = Arc::new(MonSend(monitorler.into_iter().next().unwrap()));
+    // xcap: Windows'ta width() dogrudan u32, Linux'ta Result<u32>
+    #[cfg(target_os = "windows")]
+    let (gw, gh) = (mon.0.width(), mon.0.height());
+    #[cfg(not(target_os = "windows"))]
     let (gw, gh) = (mon.0.width().unwrap_or(1920), mon.0.height().unwrap_or(1080));
     println!("==============================================");
     println!(" CYBERWOLFDESK SUNUCU (Rust)");
