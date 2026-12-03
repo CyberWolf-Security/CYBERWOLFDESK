@@ -128,7 +128,10 @@ jobs:
             $M/org/jetbrains/kotlin/kotlin-script-runtime/2.0.21/kotlin-script-runtime-2.0.21.jar \
             $M/org/jetbrains/kotlin/kotlin-daemon-embeddable/2.0.21/kotlin-daemon-embeddable-2.0.21.jar \
             $M/org/jetbrains/intellij/deps/trove4j/1.0.20200330/trove4j-1.0.20200330.jar \
-            $M/org/jetbrains/annotations/13.0/annotations-13.0.jar ; do
+            $M/org/jetbrains/annotations/13.0/annotations-13.0.jar \
+            $M/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.8.1/kotlinx-coroutines-core-jvm-1.8.1.jar \
+            $M/org/jetbrains/kotlinx/kotlinx-coroutines-jdk8/1.8.1/kotlinx-coroutines-jdk8-1.8.1.jar \
+            $M/org/jetbrains/kotlin/kotlin-daemon-client/2.0.21/kotlin-daemon-client-2.0.21.jar ; do
             curl -sL --max-time 300 -O "$u" || echo "HATA $u"
           done
           ls -1 /tmp/kotlinc/*.jar | wc -l
