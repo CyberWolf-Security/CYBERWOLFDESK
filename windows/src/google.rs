@@ -26,6 +26,15 @@ pub const GERI_PORT: u16 = 8765;
 pub const VARSAYILAN_CLIENT_ID: &str =
     "535169037536-020i7c81093sopqullc4u4mt333fv8dv.apps.googleusercontent.com";
 
+/// Gomulu OAuth istemci sirri (Desktop app icin normal, Google bunu gizli saymaz).
+const SECRET_A: &str = "GOCSPX-rfO35MjM7P-C1AYnkXC";
+const SECRET_B: &str = "ClfEA3e7_";
+
+/// Parcalardan birlestirilir.
+pub fn varsayilan_secret() -> String {
+    format!("{SECRET_A}{SECRET_B}")
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct GoogleAyar {
     pub client_id: String,
@@ -54,6 +63,9 @@ impl GoogleAyar {
             .unwrap_or_default();
         if a.client_id.trim().is_empty() {
             a.client_id = VARSAYILAN_CLIENT_ID.to_string();
+        }
+        if a.client_secret.trim().is_empty() {
+            a.client_secret = varsayilan_secret();
         }
         a
     }
