@@ -179,3 +179,47 @@ mod test {
         cwdesk_metin_bosalt(hex_p);
     }
 }
+
+// ============================================================
+// JNI sarmalayicilari — Kotlin `external fun` bu adlari arar.
+// C ABI fonksiyonlari dogrudan JNI'den cagrilamaz; ad eslesmesi sart:
+//   Java_<paket>_<Sinif>_<metot>
+// ============================================================
+#[cfg(target_os = "android")]
+mod jni_sarmal {
+    use super::*;
+    use jni::objects::{JObject, JString};
+    use jni::sys::jstring;
+    use jni::JNIEnv;
+
+    /// MainActivity.cwdeskSurum(): String
+    #[no_mangle]
+    pub extern "system" fn Java_sec_cyberwolf_desk_MainActivity_cwdeskSurum(
+        env: JNIEnv,
+        _nesne: JObject,
+    ) -> jstring {
+        match env.new_string("1.1.0") {
+            Ok(s) => s.into_raw(),
+            Err(_) => std::ptr::null_mut(),
+        }
+    }
+
+    /// MainActivity.cwdeskPinAnahtar(pin: String): String
+    #[no_mangle]
+    pub extern "system" fn Java_sec_cyberwolf_desk_MainActivity_cwdeskPinAnahtar(
+        env: JNIEnv,
+        _nesne: JObject,
+        pin: JString,
+    ) -> jstring {
+        let pin_metin: String = match env.get_string(&pin) {
+            Ok(s) => s.into(),
+            Err(_) => return std::ptr::null_mut(),
+        };
+        let anahtar = cwdesk_core::pin_anahtar(&pin_metin);
+        let hex = cwdesk_core::anahtar_hex(&anahtar);
+        match env.new_string(hex) {
+            Ok(s) => s.into_raw(),
+            Err(_) => std::ptr::null_mut(),
+        }
+    }
+}

@@ -83,3 +83,118 @@ jobs:
           name: CYBERWOLFDESK-android-cekirdek
           path: cikti/android/jniLibs
           if-no-files-found: warn
+
+  # ------------------------------------------------------------
+  # Android APK: Kotlin + Rust .so -> imzali APK (Gradle'siz)
+  # ------------------------------------------------------------
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi
+
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r26b
+
+      - name: OAuth kimlik bilgilerini yaz (GitHub Secrets)
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          F=android/src/java/sec/cyberwolf/desk/GoogleGiris.kt
+          sed -i "s|__CLIENT_ID__|$GOOGLE_CLIENT_ID|g" "$F"
+          sed -i "s|__CLIENT_SECRET__|$GOOGLE_CLIENT_SECRET|g" "$F"
+          if grep -q "__CLIENT_ID__" "$F"; then echo "HATA: client id yazilamadi"; exit 1; fi
+          echo "kimlik bilgileri yazildi"
+
+      - name: Kotlin derleyici indir
+        run: |
+          M=https://repo1.maven.org/maven2
+          mkdir -p /tmp/kotlinc && cd /tmp/kotlinc
+          for u in \
+            $M/org/jetbrains/kotlin/kotlin-compiler-embeddable/1.9.10/kotlin-compiler-embeddable-1.9.10.jar \
+            $M/org/jetbrains/kotlin/kotlin-stdlib/1.9.10/kotlin-stdlib-1.9.10.jar \
+            $M/org/jetbrains/kotlin/kotlin-reflect/1.9.10/kotlin-reflect-1.9.10.jar \
+            $M/org/jetbrains/kotlin/kotlin-script-runtime/1.9.10/kotlin-script-runtime-1.9.10.jar \
+            $M/org/jetbrains/kotlin/kotlin-daemon-embeddable/1.9.10/kotlin-daemon-embeddable-1.9.10.jar \
+            $M/org/jetbrains/intellij/deps/trove4j/1.0.20200330/trove4j-1.0.20200330.jar \
+            $M/org/jetbrains/annotations/13.0/annotations-13.0.jar ; do
+            curl -sL --max-time 300 -O "$u" || echo "HATA $u"
+          done
+          ls -1 /tmp/kotlinc/*.jar | wc -l
+
+      - name: Rust .so derle
+        run: |
+          cargo install cargo-ndk --quiet || true
+          cd android
+          cargo ndk -t arm64-v8a -t armeabi-v7a -o ../apk/jniLibs build --release
+          find ../apk/jniLibs -name '*.so' -exec ls -lh {} \;
+
+      - name: Kotlin -> class
+        run: |
+          SDK=$ANDROID_HOME
+          AJ=$SDK/platforms/android-34/android.jar
+          K=/tmp/kotlinc
+          CP=$(ls $K/*.jar | tr '\n' ':')
+          cd android
+          mkdir -p out
+          java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
+            -classpath $AJ:$K/kotlin-stdlib-1.9.10.jar \
+            -jvm-target 1.8 -nowarn -d out $(find src/java -name '*.kt')
+          echo "SINIF=$(find out -name '*.class' | wc -l)"
+          find out -name '*.class' | head -5
+
+      - name: APK paketle + imzala
+        run: |
+          set -e
+          SDK=$ANDROID_HOME
+          AJ=$SDK/platforms/android-34/android.jar
+          BT=$SDK/build-tools/34.0.0
+          K=/tmp/kotlinc
+          echo "SDK=$SDK"; ls $BT | head -5
+
+          # 1) Kotlin siniflari -> dex
+          mkdir -p apk/dex
+          $BT/d8 --release --lib $AJ --min-api 21 --output apk/dex \
+            $(find android/out -name '*.class') $K/kotlin-stdlib-1.9.10.jar
+          ls -lh apk/dex/classes.dex
+
+          # 2) kaynaklar + manifest -> temel APK
+          $BT/aapt2 compile --dir android/res -o /tmp/res.zip
+          $BT/aapt2 link -o /tmp/base.apk -I $AJ \
+            --manifest android/AndroidManifest.xml /tmp/res.zip
+
+          # 3) dex + native kutuphane ekle (zipalign ONCE, sonra imza)
+          cd /tmp && rm -rf paket && mkdir paket && cd paket
+          cp /tmp/base.apk .
+          cp $GITHUB_WORKSPACE/apk/dex/classes.dex .
+          mkdir -p lib
+          for abi in arm64-v8a armeabi-v7a; do
+            if [ -d "$GITHUB_WORKSPACE/apk/jniLibs/$abi" ]; then
+              mkdir -p "lib/$abi"
+              cp $GITHUB_WORKSPACE/apk/jniLibs/$abi/*.so "lib/$abi/" 2>/dev/null || true
+            fi
+          done
+          find lib -type f | head -5
+          zip -qr base.apk classes.dex lib
+
+          $BT/zipalign -f 4 base.apk aligned.apk
+          $BT/apksigner sign --ks $GITHUB_WORKSPACE/android/cwdesk.jks \
+            --ks-pass pass:cwdesk2026 --ks-key-alias cwdesk \
+            --out $GITHUB_WORKSPACE/android/cwdesk.apk aligned.apk
+          cd $GITHUB_WORKSPACE
+          $BT/apksigner verify --print-certs android/cwdesk.apk | head -3
+          ls -lh android/cwdesk.apk
+          $BT/aapt dump badging android/cwdesk.apk | grep -E "^package|application-label|sdkVersion" | head -4
+          unzip -l android/cwdesk.apk | grep -E "classes.dex|lib/|mipmap" | head -5
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CYBERWOLFDESK-android-apk
+          path: android/cwdesk.apk
+          if-no-files-found: error

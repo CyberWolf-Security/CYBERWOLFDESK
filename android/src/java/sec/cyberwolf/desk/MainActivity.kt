@@ -40,6 +40,8 @@ class MainActivity : Activity() {
     }
 
     private lateinit var durum: TextView
+    private lateinit var hesap: TextView
+    private lateinit var hesapDugme: Button
     private lateinit var kodGirdi: EditText
     private lateinit var adresGirdi: EditText
     private var kendiKod: String = ""
@@ -151,8 +153,72 @@ class MainActivity : Activity() {
         }
         kok.addView(durum)
 
+        kok.addView(bosluk(18))
+
+        // --- oturum: google girisi / hesap ---
+        hesap = TextView(this).apply {
+            setTextColor(SOLUK)
+            textSize = 12f
+            gravity = Gravity.CENTER
+        }
+        kok.addView(hesap)
+
+        kok.addView(bosluk(8))
+
+        hesapDugme = Button(this).apply {
+            setTextColor(ALTIN)
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setBackgroundColor(YUZEY)
+            setOnClickListener {
+                if (GoogleGiris.girisVar(this@MainActivity)) {
+                    GoogleGiris.oturumKapat(this@MainActivity)
+                    hesabiYenile()
+                    Toast.makeText(
+                        this@MainActivity, "oturum kapatildi", Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    googleGiris()
+                }
+            }
+        }
+        kok.addView(hesapDugme, genis())
+
+        hesabiYenile()
+
         val kaydir = android.widget.ScrollView(this).apply { addView(kok) }
         setContentView(kaydir)
+    }
+
+    /** Alt kisimdaki hesap satirini ve buton yazisini gunceller. */
+    private fun hesabiYenile() {
+        if (!::hesap.isInitialized || !::hesapDugme.isInitialized) return
+        if (GoogleGiris.girisVar(this)) {
+            hesap.text = "oturum: " + GoogleGiris.eposta(this)
+            hesap.setTextColor(YESIL)
+            hesapDugme.text = "OTURUMU KAPAT"
+            hesapDugme.setTextColor(KIRMIZI)
+        } else {
+            hesap.text = "oturum yok"
+            hesap.setTextColor(SOLUK)
+            hesapDugme.text = "GOOGLE ILE GIRIS"
+            hesapDugme.setTextColor(ALTIN)
+        }
+    }
+
+    /** Google giris akisini baslatir (Custom Tabs + yerel dinleyici). */
+    private fun googleGiris() {
+        hesap.text = "tarayicida onay bekleniyor..."
+        hesap.setTextColor(ALTIN)
+        GoogleGiris.baslat(this) { eposta, hata ->
+            if (hata != null) {
+                hesap.text = "giris basarisiz: $hata"
+                hesap.setTextColor(KIRMIZI)
+            } else {
+                Toast.makeText(this, "giris tamam: $eposta", Toast.LENGTH_LONG).show()
+            }
+            hesabiYenile()
+        }
     }
 
     private fun baglan() {
