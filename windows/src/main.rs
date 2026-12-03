@@ -257,10 +257,13 @@ fn kare_uret(mon: &xcap::Monitor, kalite: u8, olcek: f64) -> Option<(Vec<u8>, u3
         img
     };
     let rgb: Vec<u8> = rgba.pixels().flat_map(|p| [p[0], p[1], p[2]]).collect();
-    let mut jpeg = Vec::new();
-    let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, kalite);
+    // QOI lossless: kroma altornekleme YOK (gercek 4:4:4).
+    // JPEG 4:2:0 ince metinde bulaniklik/renk kaymasi yapiyordu.
+    let _ = kalite;
+    let mut qoi = Vec::new();
+    let mut enc = image::codecs::qoi::QoiEncoder::new(&mut qoi);
     enc.encode(&rgb, hw, hh, image::ExtendedColorType::Rgb8).ok()?;
-    Some((jpeg, hw, hh))
+    Some((qoi, hw, hh))
 }
 
 fn sunucu(
