@@ -759,6 +759,19 @@ impl Ana {
                             }
                             continue;
                         }
+                        if tip == cwdesk_core::istemci::TIP_DOSYA {
+                            if let Some((ad, veri)) = cwdesk_core::Istemci::dosya_coz(&govde) {
+                                let guvenli: String = ad
+                                    .chars()
+                                    .map(|c| if c.is_alphanumeric() || c == '.' || c == '-' || c == '_' { c } else { '_' })
+                                    .collect();
+                                let hedef = dirs::download_dir()
+                                    .unwrap_or_else(|| std::path::PathBuf::from("."))
+                                    .join(if guvenli.is_empty() { "dosya".to_string() } else { guvenli });
+                                let _ = std::fs::write(&hedef, &veri);
+                            }
+                            continue;
+                        }
                         if tip == cwdesk_core::istemci::TIP_KARE {
                             if let Ok(mut k) = son_kare.lock() {
                                 *k = Some(govde);

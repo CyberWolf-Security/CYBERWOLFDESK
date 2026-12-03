@@ -76,6 +76,30 @@ impl Istemci {
         Ok(govde)
     }
 
+    /// Dosya gonderir: [TIP_DOSYA][ad_uzunluk u16][ad][veri]
+    pub fn dosya_gonder(&mut self, ad: &str, veri: &[u8]) -> std::io::Result<()> {
+        let adb = ad.as_bytes();
+        let n = adb.len().min(u16::MAX as usize);
+        let mut govde = Vec::with_capacity(2 + n + veri.len());
+        govde.extend_from_slice(&(n as u16).to_be_bytes());
+        govde.extend_from_slice(&adb[..n]);
+        govde.extend_from_slice(veri);
+        self.veri(TIP_DOSYA, &govde)
+    }
+
+    /// Dosya cercevesini cozer: (ad, veri).
+    pub fn dosya_coz(govde: &[u8]) -> Option<(String, Vec<u8>)> {
+        if govde.len() < 2 {
+            return None;
+        }
+        let n = u16::from_be_bytes([govde[0], govde[1]]) as usize;
+        if govde.len() < 2 + n {
+            return None;
+        }
+        let ad = String::from_utf8(govde[2..2 + n].to_vec()).ok()?;
+        Some((ad, govde[2 + n..].to_vec()))
+    }
+
     /// Karsidan gelen cerceveyi tipiyle birlikte cozer.
     pub fn al_tipli(&mut self) -> std::io::Result<(u8, Vec<u8>)> {
         let govde = self.al()?;
