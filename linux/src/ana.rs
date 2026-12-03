@@ -248,6 +248,31 @@ fn ana_buton(metin: &str, genislik: f32) -> impl egui::Widget + '_ {
 
 // ---------------------------------------------------------------- veri
 
+/// FAZ 3: TR/EN ceviri tablosu. Anahtar -> (TR, EN)
+pub fn tr_en(anahtar: &str, dil: &str) -> &'static str {
+    let en = dil == "en";
+    match anahtar {
+        "my_device" => if en { "My Device" } else { "Cihazim" },
+        "all_devices" => if en { "All Devices" } else { "Tum Cihazlar" },
+        "files" => if en { "Files" } else { "Dosyalar" },
+        "settings" => if en { "Settings" } else { "Ayarlar" },
+        "devices" => if en { "Devices" } else { "Cihazlar" },
+        "add_device" => if en { "+ Device" } else { "+ Cihaz" },
+        "close" => if en { "Close" } else { "Kapat" },
+        "remove" => if en { "remove" } else { "kaldir" },
+        "connect_hint" => if en { "click to connect" } else { "tikla ve baglan" },
+        "this_device" => if en { "this device" } else { "bu cihaz" },
+        "online" => if en { "online" } else { "cevrimici" },
+        "session_active" => if en { "● session active" } else { "● oturum aktif" },
+        "frames" => if en { "frames" } else { "kare" },
+        "language" => if en { "Language" } else { "Dil" },
+        "no_devices" => if en { "no other device - connect with code below or + Device" }
+                        else { "baska cihaz yok - asagidan kod ile baglan veya + Cihaz" },
+        "code" => if en { "code" } else { "kod" },
+        _ => "",
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Cihaz {
     pub ad: String,
@@ -527,6 +552,8 @@ pub struct Ana {
     fare_konum: egui::Pos2,
     klavye_acik: bool,
     klavye_metin: String,
+    /// FAZ 3: arayuz dili ("tr" | "en")
+    pub dil: String,
     oturum_bas: Option<std::time::Instant>,
     kare_sayaci: u32,
     fps_olcum: f32,
@@ -628,6 +655,7 @@ impl Ana {
             fare_konum: egui::pos2(0.5, 0.5),
             klavye_acik: false,
             klavye_metin: String::new(),
+            dil: std::env::var("CW_DIL").unwrap_or_else(|_| "tr".into()),
             oturum_bas: None,
             kare_sayaci: 0,
             fps_olcum: 0.0,
@@ -1236,7 +1264,7 @@ impl Ana {
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(
-                            egui::RichText::new("● oturum aktif")
+                            egui::RichText::new(tr_en("session_active", &self.dil))
                                 .color(YESIL)
                                 .size(12.5)
                                 .strong(),
@@ -1251,7 +1279,7 @@ impl Ana {
                         );
                         ui.add_space(10.0);
                         ui.label(
-                            egui::RichText::new(format!("{} kare", self.kare_sayaci))
+                            egui::RichText::new(format!("{} {}", self.kare_sayaci, tr_en("frames", &self.dil)))
                                 .color(SOLUK)
                                 .size(11.5),
                         );
@@ -1266,7 +1294,7 @@ impl Ana {
             let b = self.sekme == Sekme::Benim;
             if ui
                 .add(duz_buton(
-                    "My Device",
+                    tr_en("my_device", &self.dil),
                     if b { ALTIN } else { SOLUK },
                     100.0,
                 ))
@@ -1276,7 +1304,7 @@ impl Ana {
             }
             if ui
                 .add(duz_buton(
-                    "All Devices",
+                    tr_en("all_devices", &self.dil),
                     if b { SOLUK } else { ALTIN },
                     104.0,
                 ))
@@ -1298,7 +1326,7 @@ impl Ana {
                 .size(12.5),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let e = if self.ekle_acik { "Kapat" } else { "+ Cihaz" };
+                let e = if self.ekle_acik { tr_en("close", &self.dil) } else { tr_en("add_device", &self.dil) };
                 if ui.add(duz_buton(e, ALTIN, 82.0)).clicked() {
                     self.ekle_acik = !self.ekle_acik;
                 }
@@ -1316,15 +1344,17 @@ impl Ana {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.label(
-                            egui::RichText::new(format!("{} (bu cihaz)", self.kayit.kendi_ad))
+                            egui::RichText::new(format!("{} ({})", self.kayit.kendi_ad, tr_en("this_device", &self.dil)))
                                 .color(METIN)
                                 .size(15.0)
                                 .strong(),
                         );
                         ui.label(
                             egui::RichText::new(format!(
-                                "kod {} · cevrimici",
-                                self.kayit.kendi_kod
+                                "{} {} · {}",
+                                tr_en("code", &self.dil),
+                                self.kayit.kendi_kod,
+                                tr_en("online", &self.dil)
                             ))
                             .color(SOLUK)
                             .size(12.5),
@@ -1418,7 +1448,7 @@ impl Ana {
                     pp.text(
                         egui::pos2(kr.left() + 40.0, kr.center().y + 10.0),
                         egui::Align2::LEFT_CENTER,
-                        format!("{} · tikla ve baglan", c.host),
+                        format!("{} · {}", c.host, tr_en("connect_hint", &self.dil)),
                         egui::FontId::proportional(11.5),
                         if kr_t.hovered() { ALTIN } else { SOLUK },
                     );
@@ -1450,7 +1480,7 @@ impl Ana {
                     pp.text(
                         kaldir.center(),
                         egui::Align2::CENTER_CENTER,
-                        "kaldir",
+                        tr_en("remove", &self.dil),
                         egui::FontId::proportional(10.5),
                         if k_t.hovered() { KIRMIZI } else { SOLUK },
                     );
@@ -1740,8 +1770,8 @@ impl Ana {
 
         let ogeler = [
             ("", "Cihazlar", Ekran::Cihazlar),
-            ("", "Dosyalar", Ekran::Dosyalar),
-            ("", "Ayarlar", Ekran::Ayarlar),
+            ("", tr_en("files", &self.dil), Ekran::Dosyalar),
+            ("", tr_en("settings", &self.dil), Ekran::Ayarlar),
         ];
         for (ikon, ad, hedef) in ogeler {
             let sec = self.ekran == hedef;
@@ -2177,8 +2207,27 @@ impl Ana {
 
     /// Ayarlar ekrani.
     fn ayar_ekrani(&mut self, ui: &mut egui::Ui) {
-        ui.label(egui::RichText::new("AYARLAR").color(ALTIN).size(16.0).strong());
+        ui.label(egui::RichText::new(tr_en("settings", &self.dil).to_uppercase()).color(ALTIN).size(16.0).strong());
         ui.add_space(14.0);
+
+        // FAZ 3: dil secimi TR / EN
+        egui::Frame::none()
+            .fill(KART)
+            .rounding(8.0)
+            .inner_margin(egui::Margin::same(16.0))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(tr_en("language", &self.dil)).color(SOLUK).size(13.0));
+                    ui.add_space(12.0);
+                    for (kod, ad) in [("tr", "TR"), ("en", "EN")] {
+                        let secili = self.dil == kod;
+                        if ui.add(duz_buton(ad, if secili { ALTIN } else { SOLUK }, 52.0)).clicked() {
+                            self.dil = kod.to_string();
+                        }
+                    }
+                });
+            });
+        ui.add_space(10.0);
         egui::Frame::none()
             .fill(KART)
             .rounding(8.0)
