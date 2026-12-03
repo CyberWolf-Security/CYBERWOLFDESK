@@ -277,7 +277,9 @@ fn sunucu(
         }
     };
     let mon = Arc::new(MonSend(monitorler.into_iter().next().unwrap()));
-    let (gw, gh) = (mon.0.width(), mon.0.height());
+    // xcap 0.4: width()/height() artik Result<u32, XCapError> donduruyor
+    let gw = mon.0.width().unwrap_or(0);
+    let gh = mon.0.height().unwrap_or(0);
     println!("==============================================");
     println!(" CYBERWOLFDESK SUNUCU (Rust)");
     println!(" ekran  : {gw}x{gh}  fps={fps}  kalite={kalite}  olcek={olcek}");
