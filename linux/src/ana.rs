@@ -269,6 +269,12 @@ pub fn tr_en(anahtar: &str, dil: &str) -> &'static str {
         "no_devices" => if en { "no other device - connect with code below or + Device" }
                         else { "baska cihaz yok - asagidan kod ile baglan veya + Cihaz" },
         "code" => if en { "code" } else { "kod" },
+        "terminal" => if en { "Terminal" } else { "Terminal" },
+        "term_hint" => if en { "type command and Enter" } else { "komut yaz ve Enter" },
+        "term_send" => if en { "Run" } else { "Calistir" },
+        "term_clear" => if en { "Clear" } else { "Temizle" },
+        "term_need_conn" => if en { "connect to a device first" } else { "once bir cihaza baglan" },
+        "term_output" => if en { "Output" } else { "Cikti" },
         _ => "",
     }
 }
@@ -507,6 +513,7 @@ enum Ekran {
     Cihazlar,
     Dosyalar,
     Pano,
+    Terminal,
     Ayarlar,
 }
 
@@ -554,6 +561,9 @@ pub struct Ana {
     klavye_metin: String,
     /// FAZ 3: arayuz dili ("tr" | "en")
     pub dil: String,
+    /// FAZ 4: mobil terminal — girilen komut ve birikmis cikti
+    pub term_giris: String,
+    pub term_cikti: String,
     oturum_bas: Option<std::time::Instant>,
     kare_sayaci: u32,
     fps_olcum: f32,
@@ -656,6 +666,8 @@ impl Ana {
             klavye_acik: false,
             klavye_metin: String::new(),
             dil: std::env::var("CW_DIL").unwrap_or_else(|_| "tr".into()),
+            term_giris: String::new(),
+            term_cikti: String::new(),
             oturum_bas: None,
             kare_sayaci: 0,
             fps_olcum: 0.0,
@@ -1066,6 +1078,7 @@ impl eframe::App for Ana {
                 Ekran::Cihazlar => self.cihaz_ekrani(ui, ctx),
                 Ekran::Dosyalar => self.dosya_ekrani(ui),
                 Ekran::Pano => self.pano_ekrani(ui),
+                Ekran::Terminal => self.terminal_ekrani(ui),
                 Ekran::Ayarlar => self.ayar_ekrani(ui),
                 }
             });
@@ -1771,6 +1784,7 @@ impl Ana {
         let ogeler = [
             ("", "Cihazlar", Ekran::Cihazlar),
             ("", tr_en("files", &self.dil), Ekran::Dosyalar),
+            ("", tr_en("terminal", &self.dil), Ekran::Terminal),
             ("", tr_en("settings", &self.dil), Ekran::Ayarlar),
         ];
         for (ikon, ad, hedef) in ogeler {
@@ -2206,6 +2220,110 @@ impl Ana {
     }
 
     /// Ayarlar ekrani.
+    // ---------------- FAZ 4: mobil terminal ----------------
+    fn terminal_ekrani(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(tr_en("terminal", &self.dil))
+                    .color(ALTIN)
+                    .size(16.0)
+                    .strong(),
+            );
+            ui.add_space(10.0);
+            if !self.bagli {
+                ui.label(
+                    egui::RichText::new(tr_en("term_need_conn", &self.dil))
+                        .color(KIRMIZI)
+                        .size(12.0),
+                );
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add(duz_buton(tr_en("term_clear", &self.dil), SOLUK, 78.0)).clicked() {
+                    self.term_cikti.clear();
+                }
+            });
+        });
+        ui.add_space(10.0);
+
+        // komut girisi
+        let gonder = {
+            let mut g = false;
+            ui.horizontal(|ui| {
+                let alan = egui::Rect::from_min_size(
+                    ui.cursor().min,
+                    egui::vec2(ui.available_width() - 96.0, 32.0),
+                );
+                ui.allocate_rect(alan, egui::Sense::hover());
+                ui.painter().rect_filled(alan, 8.0, egui::Color32::from_rgb(18, 19, 23));
+                ui.painter().rect_stroke(
+                    alan,
+                    8.0,
+                    egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(212, 175, 55, 90)),
+                );
+                ui.put(
+                    alan.shrink(6.0),
+                    egui::TextEdit::singleline(&mut self.term_giris)
+                        .hint_text(tr_en("term_hint", &self.dil))
+                        .desired_width(f32::INFINITY)
+                        .font(egui::TextStyle::Monospace),
+                );
+                ui.add_space(8.0);
+                if ui.add(duz_buton(tr_en("term_send", &self.dil), ALTIN, 82.0)).clicked() {
+                    g = true;
+                }
+                if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !self.term_giris.is_empty() {
+                    g = true;
+                }
+            });
+            g
+        };
+
+        if gonder && !self.term_giris.is_empty() {
+            let komut = self.term_giris.clone();
+            self.term_giris.clear();
+            self.term_cikti.push_str(&format!("$ {komut}\n"));
+            if let Ok(mut g) = self.kanal.lock() {
+                if let Some(c) = g.as_mut() {
+                    let _ = c.komut(&cwdesk_core::Komut::terminal(&komut));
+                }
+            }
+        }
+
+        ui.add_space(10.0);
+        ui.label(
+            egui::RichText::new(tr_en("term_output", &self.dil))
+                .color(SOLUK)
+                .size(11.5),
+        );
+        ui.add_space(4.0);
+
+        egui::Frame::none()
+            .fill(egui::Color32::from_rgb(13, 14, 18))
+            .rounding(egui::Rounding::same(8.0))
+            .inner_margin(egui::Margin::same(12.0))
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_source("term_cikti")
+                    .stick_to_bottom(true)
+                    .max_height(360.0)
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(if self.term_cikti.is_empty() {
+                                    "—"
+                                } else {
+                                    self.term_cikti.as_str()
+                                })
+                                .color(METIN)
+                                .size(12.5)
+                                .monospace(),
+                            )
+                            .wrap(true),
+                        );
+                    });
+            });
+    }
+
     fn ayar_ekrani(&mut self, ui: &mut egui::Ui) {
         ui.label(egui::RichText::new(tr_en("settings", &self.dil).to_uppercase()).color(ALTIN).size(16.0).strong());
         ui.add_space(14.0);

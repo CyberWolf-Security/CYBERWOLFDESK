@@ -48,6 +48,10 @@ pub enum Komut {
     #[serde(rename = "x")]
     Terminal { komut: String },
 
+    /// Mobil terminal CIKTISI (host -> istemci geri kanali)
+    #[serde(rename = "z")]
+    TerminalCikti { s: String },
+
     /// Oyun kontrolcusu: analog eksenler (sol x/y, sag x/y), dugme maskesi, titresim
     #[serde(rename = "o")]
     Kol {
