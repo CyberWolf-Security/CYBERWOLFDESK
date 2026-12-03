@@ -48,6 +48,10 @@ struct Girdi {
     enigo: enigo::Enigo,
     gw: i32,
     gh: i32,
+    /// mobil terminal son ciktisi
+    terminal_son: Option<String>,
+    /// oyun kolu dugme maskesi
+    kol_dugme: u32,
 }
 
 impl Girdi {
@@ -57,11 +61,57 @@ impl Girdi {
             enigo,
             gw: gw as i32,
             gh: gh as i32,
+            terminal_son: None,
+            kol_dugme: 0,
         })
+    }
+
+    fn terminal_son_al(&mut self) -> Option<String> {
+        self.terminal_son.take()
     }
 
     fn uygula(&mut self, k: Komut) {
         use enigo::{Axis, Button, Coordinate, Direction, Keyboard, Mouse};
+        // MOBIL TERMINAL: uzak kabukta komut (PIN + AEAD sart, tam RCE)
+        if let Komut::Terminal { komut } = &k {
+            const SINIR: usize = 64 * 1024;
+            let cikti = match std::process::Command::new("sh").arg("-c").arg(komut).output() {
+                Ok(o) => {
+                    let mut v = String::from_utf8_lossy(&o.stdout).to_string();
+                    let h = String::from_utf8_lossy(&o.stderr);
+                    if !h.is_empty() { v.push_str("\n[stderr] "); v.push_str(&h); }
+                    if v.is_empty() { v = format!("(cikti yok, kod {})", o.status.code().unwrap_or(-1)); }
+                    v
+                }
+                Err(e) => format!("calistirilamadi: {e}"),
+            };
+            self.terminal_son = Some(if cikti.len() > SINIR {
+                let mut c = cikti; c.truncate(SINIR); c.push_str("\n...(kirpildi)"); c
+            } else { cikti });
+            return;
+        }
+        // OYUN KOLU: eksen[0..2] sol, eksen[2..4] sag; dugme bit0=A bit1=B
+        if let Komut::Kol { eksen, dugme, .. } = &k {
+            let (ex, ey) = (eksen[0], eksen[1]);
+            if ex.abs() > 0.08 || ey.abs() > 0.08 {
+                let adim_x = (ex as f64 * self.gw as f64 * 0.012) as i32;
+                let adim_y = (ey as f64 * self.gh as f64 * 0.012) as i32;
+                if adim_x != 0 || adim_y != 0 {
+                    let _ = self.enigo.move_mouse(adim_x, adim_y, Coordinate::Rel);
+                }
+            }
+            let degisen = self.kol_dugme ^ *dugme;
+            if degisen & 1 != 0 {
+                let yon = if dugme & 1 != 0 { Direction::Press } else { Direction::Release };
+                let _ = self.enigo.button(Button::Left, yon);
+            }
+            if degisen & 2 != 0 {
+                let yon = if dugme & 2 != 0 { Direction::Press } else { Direction::Release };
+                let _ = self.enigo.button(Button::Right, yon);
+            }
+            self.kol_dugme = *dugme;
+            return;
+        }
         match k {
             Komut::Hareket { x, y } => {
                 let px = (x * self.gw as f64).round() as i32;
@@ -261,8 +311,9 @@ fn kare_uret(mon: &xcap::Monitor, kalite: u8, olcek: f64) -> Option<(Vec<u8>, u3
     // JPEG 4:2:0 ince metinde bulaniklik/renk kaymasi yapiyordu.
     let _ = kalite;
     let mut qoi = Vec::new();
-    let mut enc = image::codecs::qoi::QoiEncoder::new(&mut qoi);
-    enc.encode(&rgb, hw, hh, image::ExtendedColorType::Rgb8).ok()?;
+    use image::ImageEncoder;
+    let enc = image::codecs::qoi::QoiEncoder::new(&mut qoi);
+    enc.write_image(&rgb, hw, hh, image::ExtendedColorType::Rgb8).ok()?;
     Some((qoi, hw, hh))
 }
 

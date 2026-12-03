@@ -1548,7 +1548,9 @@ impl Ana {
                                     host: kod.clone(),
                                     port: 7777,
                                     pin: kod.clone(),
-                                    cevrimici: false,
+                                    grup: String::new(),
+                            favori: false,
+                            cevrimici: false,
                                 });
                                 self.kayit.kaydet();
                                 self.yeni_adres.clear();
@@ -2318,7 +2320,7 @@ impl Ana {
                                 .size(12.5)
                                 .monospace(),
                             )
-                            .wrap(true),
+                            .wrap(),
                         );
                     });
             });
