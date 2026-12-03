@@ -274,19 +274,33 @@ fn tam_ekran_seridi_tik(ctx: &egui::Context, tam: bool) -> Option<bool> {
     if !tam {
         return None;
     }
+    // fare ust kenara yaklasinca ac (gizli tab)
+    let imlec = ctx.input(|i| i.pointer.hover_pos());
+    let ekran = ctx.screen_rect();
+    let zorla = std::env::var("CW_UST").is_ok();
+    let ustte = zorla || imlec.map(|p| p.y - ekran.top() < 14.0).unwrap_or(false);
+    let acik = ctx.animate_bool(egui::Id::new("ust-serit-acik"), ustte);
+    if acik < 0.02 {
+        return None;
+    }
     let mut sonuc = None;
+    let h = 34.0 * acik;
     egui::TopBottomPanel::top("tam-serit")
-        .exact_height(34.0)
+        .exact_height(h)
         .frame(
             egui::Frame::none()
-                .fill(egui::Color32::from_rgb(13, 14, 18))
+                .fill(egui::Color32::from_rgba_unmultiplied(13, 14, 18, (250.0 * acik) as u8))
                 .inner_margin(egui::Margin::symmetric(14.0, 5.0)),
         )
         .show(ctx, |ui| {
+            ui.set_clip_rect(egui::Rect::from_min_size(
+                ui.min_rect().min,
+                egui::vec2(ui.min_rect().width(), h),
+            ));
             ui.horizontal_centered(|ui| {
                 ui.label(
                     egui::RichText::new("CYBERWOLFDESK")
-                        .color(ALTIN)
+                        .color(egui::Color32::from_rgba_unmultiplied(212, 175, 55, (255.0 * acik) as u8))
                         .size(13.0)
                         .strong(),
                 );
@@ -298,7 +312,7 @@ fn tam_ekran_seridi_tik(ctx: &egui::Context, tam: bool) -> Option<bool> {
                             )
                             .fill(egui::Color32::from_rgb(160, 52, 52))
                             .rounding(egui::Rounding::same(6.0))
-                            .min_size(egui::vec2(78.0, 24.0)),
+                            .min_size(egui::vec2(78.0, 22.0)),
                         )
                         .clicked()
                     {
@@ -312,7 +326,7 @@ fn tam_ekran_seridi_tik(ctx: &egui::Context, tam: bool) -> Option<bool> {
                             )
                             .fill(egui::Color32::from_rgb(26, 28, 34))
                             .rounding(egui::Rounding::same(6.0))
-                            .min_size(egui::vec2(84.0, 24.0)),
+                            .min_size(egui::vec2(84.0, 22.0)),
                         )
                         .clicked()
                     {
