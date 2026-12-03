@@ -554,6 +554,8 @@ pub struct Ana {
     tam_ekran_bekle: bool,
     kanal: Arc<Mutex<Option<cwdesk_core::Istemci>>>,
     son_kare: Arc<Mutex<Option<Vec<u8>>>>,
+    /// host'tan gelen terminal ciktisi (thread -> UI)
+    term_gelen: Arc<Mutex<String>>,
     kare_doku: Option<egui::TextureHandle>,
     host_basladi: bool,
     fare_konum: egui::Pos2,
@@ -660,6 +662,7 @@ impl Ana {
             tam_ekran_bekle: false,
             kanal: Arc::new(Mutex::new(None)),
             son_kare: Arc::new(Mutex::new(None)),
+            term_gelen: Arc::new(Mutex::new(String::new())),
             kare_doku: None,
             host_basladi: false,
             fare_konum: egui::pos2(0.5, 0.5),
@@ -692,6 +695,7 @@ impl Ana {
         let relay = std::env::var("CW_RELAY").unwrap_or_else(|_| "127.0.0.1".to_string());
         let port: u16 = 7777;
         let son_kare = Arc::clone(&self.son_kare);
+        let term_gelen = Arc::clone(&self.term_gelen);
         std::thread::spawn(move || {
             // host olarak relay'e baglan (karsi taraf viewer olarak gelene kadar bekler)
             let mut pano = cwdesk_core::Pano::yeni();
@@ -717,7 +721,17 @@ impl Ana {
                                     }
                                     if tip == cwdesk_core::istemci::TIP_KOMUT {
                                         if let Some(k) = cwdesk_core::Komut::json_coz(&govde) {
-                                            h.uygula(&k);
+                                            if let cwdesk_core::Komut::TerminalCikti { s: cikti } = &k {
+                                                if let Ok(mut g) = term_gelen.lock() {
+                                                    g.push_str(cikti);
+                                                    if g.len() > 65536 {
+                                                        let kes = g.len() - 65536;
+                                                        g.drain(..kes);
+                                                    }
+                                                }
+                                            } else {
+                                                h.uygula(&k);
+                                            }
                                         }
                                     }
                                     continue;
@@ -862,6 +876,13 @@ impl Ana {
 
 impl eframe::App for Ana {
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
+        // host'tan gelen terminal ciktisini arayuze tasi
+        if let Ok(mut g) = self.term_gelen.lock() {
+            if !g.is_empty() {
+                self.term_cikti.push_str(&g);
+                g.clear();
+            }
+        }
         // tam ekran ust seridi (kucult / kapat)
         let tam_mi = self.tam_mod;
         if tam_ekran_seridi_tik(ctx, tam_mi) == Some(true) {

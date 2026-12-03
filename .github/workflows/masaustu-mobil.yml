@@ -12,7 +12,23 @@ on:
       - ".github/workflows/masaustu-mobil.yml"
 
 jobs:
+  check:
+    # Hizli tip kontrolu: tam derleme (6 job, ~8 dk) yerine ~90 sn geri bildirim
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Bagimliliklar
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxcb1-dev libxdo-dev libx11-dev libssl-dev pkg-config
+      - name: Cekirdek
+        working-directory: core
+        run: cargo check --message-format=short
+      - name: Linux
+        working-directory: linux
+        run: cargo check --message-format=short
+
   windows:
+    needs: check
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,6 +47,7 @@ jobs:
           if-no-files-found: warn
 
   linux:
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,6 +78,7 @@ jobs:
           if-no-files-found: warn
 
   android:
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -88,6 +106,7 @@ jobs:
   # Android APK: Kotlin + Rust .so -> imzali APK (Gradle'siz)
   # ------------------------------------------------------------
   android-apk:
+    needs: check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -212,6 +231,7 @@ jobs:
   # macOS runner zorunlu (Xcode)
   # ------------------------------------------------------------
   ios:
+    needs: check
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -281,6 +301,7 @@ jobs:
   # macOS: Rust binary + .app paketi (imzasiz, ad-hoc)
   # ------------------------------------------------------------
   macos:
+    needs: check
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
