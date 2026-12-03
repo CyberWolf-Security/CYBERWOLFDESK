@@ -29,26 +29,7 @@ const TAVAN: usize = 32 * 1024 * 1024;
 
 // ---------------------------------------------------------------- girdi
 
-#[derive(serde::Deserialize)]
-#[serde(tag = "t")]
-enum Komut {
-    #[serde(rename = "m")]
-    Hareket { x: f64, y: f64 },
-    #[serde(rename = "c")]
-    Tik { b: String, down: bool },
-    #[serde(rename = "s")]
-    Kaydir { dx: i32, dy: i32 },
-    #[serde(rename = "k")]
-    Tus { k: String, down: bool },
-    #[serde(rename = "y")]
-    Yaz { s: String },
-    /// Mobil terminal: uzak kabukta komut (tam RCE — PIN + AEAD sart)
-    #[serde(rename = "x")]
-    Terminal { komut: String },
-    /// Oyun kontrolcusu: eksen[4], dugme maskesi, titresim
-    #[serde(rename = "o")]
-    Kol { eksen: [f32; 4], dugme: u32, titre: u16 },
-}
+use cwdesk_core::Komut; // tek kaynak: core
 
 struct Girdi {
     enigo: enigo::Enigo,
