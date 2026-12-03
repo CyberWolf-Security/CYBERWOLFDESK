@@ -78,6 +78,13 @@ impl GoogleAyar {
         }
     }
 
+    /// Oturumu kapat: token ve e-postayi temizle, dosyaya yaz.
+    pub fn cikis(&mut self) {
+        self.id_token.clear();
+        self.email.clear();
+        self.kaydet();
+    }
+
     pub fn giris_var(&self) -> bool {
         !self.id_token.is_empty()
     }

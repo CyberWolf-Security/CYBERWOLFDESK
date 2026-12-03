@@ -10,6 +10,7 @@ name = "cwdesk"
 path = "src/main.rs"
 
 [dependencies]
+rfd = "0.14"
 cwdesk-core = { path = "../core", features = ["girdi", "upnp"] }
 xcap = "0.0.14"
 image = { version = "0.25", default-features = false, features = ["jpeg"] }

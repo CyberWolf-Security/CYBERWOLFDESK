@@ -837,6 +837,59 @@ impl Ana {
 
     // ---------------- 2. cihaz listesi ----------------
     fn cihaz_ekrani(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        // hesap karti (Google girisi buradan da yapilir)
+        egui::Frame::none()
+            .fill(KART)
+            .rounding(egui::Rounding::same(10.0))
+            .inner_margin(egui::Margin::same(12.0))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let bagli = self.google.giris_var();
+                    nabiz(
+                        ui.painter(),
+                        egui::pos2(ui.cursor().left() + 6.0, ui.cursor().center().y),
+                        bagli,
+                        ui.input(|i| i.time) as f32,
+                    );
+                    ui.add_space(18.0);
+                    ui.vertical(|ui| {
+                        if bagli {
+                            let ad = if self.google.email.is_empty() {
+                                "Google hesabi bagli".to_string()
+                            } else {
+                                self.google.email.clone()
+                            };
+                            ui.label(egui::RichText::new(ad).color(METIN).size(13.0));
+                            ui.label(egui::RichText::new("cihazlar bu hesaba bagli")
+                                .color(SOLUK).size(11.0));
+                        } else {
+                            ui.label(egui::RichText::new("Google hesabi bagli degil")
+                                .color(METIN).size(13.0));
+                            ui.label(egui::RichText::new("cihazlarini gormek icin giris yap")
+                                .color(SOLUK).size(11.0));
+                        }
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if bagli {
+                            if ui.add(duz_buton("cikis", SOLUK, 84.0)).clicked() {
+                                self.google.cikis();
+                                self.durum = "hesaptan cikildi".into();
+                                self.durum_iyi = true;
+                            }
+                        } else {
+                            if ui.add(ana_buton("Google ile giris yap", 176.0)).clicked() {
+                                self.google_giris();
+                            }
+                            if self.giris_bekliyor {
+                                ui.label(egui::RichText::new("onay bekleniyor...")
+                                    .color(ALTIN).size(11.0));
+                            }
+                        }
+                    });
+                });
+            });
+        ui.add_space(12.0);
+
         ui.horizontal(|ui| {
             let b = self.sekme == Sekme::Benim;
             if ui
@@ -1267,6 +1320,58 @@ impl Ana {
             egui::FontId::proportional(11.5),
             SOLUK,
         );
+
+        ui.add_space(10.0);
+        // telefon ve tablette surukle-birak yok: secici butonlar
+        ui.horizontal(|ui| {
+            if ui.add(ana_buton("Dosya sec", 132.0)).clicked() {
+                if let Some(yollar) = rfd::FileDialog::new().pick_files() {
+                    for yol in yollar {
+                        let ad = yol
+                            .file_name()
+                            .map(|s| s.to_string_lossy().to_string())
+                            .unwrap_or_else(|| "dosya".into());
+                        let boyut = std::fs::metadata(&yol).map(|m| m.len()).unwrap_or(0);
+                        self.dosyalar.push(DosyaGirdi {
+                            ad,
+                            boyut,
+                            yon: true,
+                            yuzde: 0.0,
+                            bitti: false,
+                        });
+                    }
+                }
+            }
+            if ui.add(duz_buton("Klasor sec", METIN, 132.0)).clicked() {
+                if let Some(d) = rfd::FileDialog::new().pick_folder() {
+                    let mut sayi = 0;
+                    if let Ok(gez) = std::fs::read_dir(&d) {
+                        for g in gez.flatten().take(200) {
+                            let yol = g.path();
+                            if yol.is_file() {
+                                let ad = yol
+                                    .file_name()
+                                    .map(|s| s.to_string_lossy().to_string())
+                                    .unwrap_or_default();
+                                let boyut = std::fs::metadata(&yol).map(|m| m.len()).unwrap_or(0);
+                                self.dosyalar.push(DosyaGirdi {
+                                    ad,
+                                    boyut,
+                                    yon: true,
+                                    yuzde: 0.0,
+                                    bitti: false,
+                                });
+                                sayi += 1;
+                            }
+                        }
+                    }
+                    self.durum = format!("{sayi} dosya eklendi");
+                    self.durum_iyi = sayi > 0;
+                }
+            }
+            ui.label(egui::RichText::new("surukle-birak (bilgisayar) veya sec (telefon)")
+                .color(SOLUK).size(11.5));
+        });
 
         // suruklenen dosyalari kuyruga al
         let birakilan: Vec<String> = ui.input(|i| {

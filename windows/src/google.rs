@@ -23,6 +23,7 @@ use std::path::PathBuf;
 pub const GERI_PORT: u16 = 8765;
 
 /// Gomulu OAuth istemci kimligi (Google Cloud Console > Credentials > Desktop app).
+/// Kullanici kendi kimligini `~/.cwdesk/google.json` ile ezebilir.
 pub const VARSAYILAN_CLIENT_ID: &str =
     "535169037536-020i7c81093sopqullc4u4mt333fv8dv.apps.googleusercontent.com";
 
@@ -61,6 +62,7 @@ impl GoogleAyar {
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
+        // Gomulu istemci kimligi: kullanici kendi kimligini yazmadiysa kullan
         if a.client_id.trim().is_empty() {
             a.client_id = VARSAYILAN_CLIENT_ID.to_string();
         }
@@ -74,6 +76,13 @@ impl GoogleAyar {
         if let Ok(s) = serde_json::to_string_pretty(self) {
             let _ = std::fs::write(ayar_yolu(), s);
         }
+    }
+
+    /// Oturumu kapat: token ve e-postayi temizle, dosyaya yaz.
+    pub fn cikis(&mut self) {
+        self.id_token.clear();
+        self.email.clear();
+        self.kaydet();
     }
 
     pub fn giris_var(&self) -> bool {
