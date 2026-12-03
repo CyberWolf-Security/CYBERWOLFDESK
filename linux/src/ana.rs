@@ -270,10 +270,11 @@ pub struct Kayit {
 }
 
 /// Tam ekran ust seridi: solda marka, sagda kucult/kapat. Her zaman gorunur.
-fn tam_ekran_seridi(ctx: &egui::Context, tam: bool) {
+fn tam_ekran_seridi_tik(ctx: &egui::Context, tam: bool) -> Option<bool> {
     if !tam {
-        return;
+        return None;
     }
+    let mut sonuc = None;
     egui::TopBottomPanel::top("tam-serit")
         .exact_height(34.0)
         .frame(
@@ -316,10 +317,12 @@ fn tam_ekran_seridi(ctx: &egui::Context, tam: bool) {
                         .clicked()
                     {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+                        sonuc = Some(true);
                     }
                 });
             });
         });
+    sonuc
 }
 
 fn eg_t_id() -> egui::Id {
@@ -509,6 +512,7 @@ pub struct Ana {
     fps_olcum: f32,
     test_bekle: f64,
     fps_bas: Option<std::time::Instant>,
+    tam_mod: bool,
 }
 
 /// Aktarim kuyrugundaki tek dosya.
@@ -609,6 +613,7 @@ impl Ana {
             fps_olcum: 0.0,
             test_bekle: 0.0,
             fps_bas: None,
+            tam_mod: std::env::var("CW_EKRAN").map(|e| e == "pano" || e == "oturum").unwrap_or(false) || std::env::var("CW_TAM").is_ok(),
             tray: {
                 let t = crate::tray::TrayDurum::yeni();
                 crate::tray::baslat(t.clone());
@@ -767,8 +772,10 @@ impl Ana {
 impl eframe::App for Ana {
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
         // tam ekran ust seridi (kucult / kapat)
-        let tam_mi = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
-        tam_ekran_seridi(ctx, tam_mi);
+        let tam_mi = self.tam_mod;
+        if tam_ekran_seridi_tik(ctx, tam_mi) == Some(true) {
+            self.tam_mod = false;
+        }
         // Esc -> tam ekrandan cik
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
@@ -848,7 +855,7 @@ impl eframe::App for Ana {
         }
 
         // ---- ust bar ----
-        if !ctx.input(|i| i.viewport().fullscreen.unwrap_or(false)) {
+        if !self.tam_mod {
         egui::TopBottomPanel::top("ust")
             .exact_height(60.0)
             .frame(
@@ -919,7 +926,7 @@ impl eframe::App for Ana {
         }
 
         // ---- alt bar ---- (tam ekranda gizlenir)
-        if !ctx.input(|i| i.viewport().fullscreen.unwrap_or(false)) {
+        if !self.tam_mod {
         egui::TopBottomPanel::bottom("alt")
             .exact_height(30.0)
             .frame(
@@ -945,8 +952,9 @@ impl eframe::App for Ana {
             });
         }
 
-        // ---------------- menu cubugu ----------------
-        if !self.bagli {
+        // ---------------- menu cubugu ---------------- (tam ekranda gizlenir)
+        let tam_ekran = self.tam_mod;
+        if !self.bagli && !tam_ekran {
         egui::TopBottomPanel::top("cyberwolf-menu")
             .frame(egui::Frame::none().fill(YUZEY).inner_margin(egui::Margin::symmetric(10.0, 5.0)))
             .show(ctx, |ui| self.menu_ekle(ui));
