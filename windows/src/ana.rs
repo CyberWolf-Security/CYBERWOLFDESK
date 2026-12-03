@@ -601,76 +601,147 @@ impl eframe::App for Ana {
 impl Ana {
     // ---------------- 1. giris ekrani ----------------
     fn giris_ekrani(&mut self, ui: &mut egui::Ui) {
-        ui.vertical_centered(|ui| {
-            ui.add_space((ui.available_height() * 0.12).max(0.0));
-            ui.label(
-                egui::RichText::new("CYBERWOLF DESK")
-                    .color(ALTIN)
-                    .size(24.0)
-                    .strong(),
-            );
+        let tam = ui.available_rect_before_wrap();
+        let sol_w = (tam.width() * 0.44).clamp(280.0, 460.0);
+
+        // ------- SOL: marka paneli -------
+        let sol = egui::Rect::from_min_size(tam.min, egui::vec2(sol_w, tam.height()));
+        let p = ui.painter();
+        // sol panel koyu cam
+        p.rect_filled(sol, 0.0, egui::Color32::from_rgb(13, 14, 18));
+        // altin dikey serit
+        p.rect_filled(
+            egui::Rect::from_min_max(
+                egui::pos2(sol.right() - 1.5, sol.top()),
+                egui::pos2(sol.right(), sol.bottom()),
+            ),
+            0.0,
+            egui::Color32::from_rgba_unmultiplied(212, 175, 55, 90),
+        );
+        // amblem
+        let am = egui::Rect::from_center_size(
+            egui::pos2(sol.center().x, sol.top() + sol.height() * 0.30),
+            egui::vec2(96.0, 96.0),
+        );
+        p.rect_filled(am, 24.0, egui::Color32::from_rgba_unmultiplied(212, 175, 55, 22));
+        p.rect_stroke(am, 24.0, egui::Stroke::new(1.6, ALTIN));
+        p.text(
+            am.center(),
+            egui::Align2::CENTER_CENTER,
+            "W",
+            egui::FontId::proportional(46.0),
+            ALTIN,
+        );
+        p.text(
+            egui::pos2(sol.center().x, am.bottom() + 34.0),
+            egui::Align2::CENTER_CENTER,
+            "CYBERWOLF",
+            egui::FontId::proportional(27.0),
+            METIN,
+        );
+        p.text(
+            egui::pos2(sol.center().x, am.bottom() + 62.0),
+            egui::Align2::CENTER_CENTER,
+            "D  E  S  K",
+            egui::FontId::proportional(12.0),
+            ALTIN,
+        );
+        p.text(
+            egui::pos2(sol.center().x, am.bottom() + 92.0),
+            egui::Align2::CENTER_CENTER,
+            "cihazlarina her yerden baglan",
+            egui::FontId::proportional(11.0),
+            SOLUK,
+        );
+        // alt imza
+        p.text(
+            egui::pos2(sol.center().x, sol.bottom() - 26.0),
+            egui::Align2::CENTER_CENTER,
+            "CYBERWOLF SECURITY · cyberwolfsec.com",
+            egui::FontId::proportional(8.5),
+            SOLUK,
+        );
+
+        // ------- SAG: giris karti -------
+        let sag = egui::Rect::from_min_max(
+            egui::pos2(sol.right() + 1.0, tam.top()),
+            tam.max,
+        );
+        let kart_g = egui::vec2((sag.width() - 80.0).clamp(300.0, 400.0), 372.0);
+        let kart = egui::Rect::from_center_size(sag.center(), kart_g);
+        let p = ui.painter();
+        golge(p, kart, 14.0);
+        p.rect_filled(kart, 14.0, egui::Color32::from_rgb(20, 22, 27));
+        p.rect_stroke(kart, 14.0, egui::Stroke::new(1.0,
+            egui::Color32::from_rgba_unmultiplied(255, 255, 255, 22)));
+
+        let mut alt = ui.child_ui(
+            kart.shrink2(egui::vec2(28.0, 26.0)),
+            egui::Layout::top_down(egui::Align::Center),
+            None,
+        );
+        let ui = &mut alt;
+
+        ui.label(egui::RichText::new("OTURUM AC").color(SOLUK).size(9.0));
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new("Hos geldin").color(METIN).size(21.0).strong());
+        ui.add_space(3.0);
+        ui.label(
+            egui::RichText::new("devam etmek icin bir yontem sec")
+                .color(SOLUK)
+                .size(10.5),
+        );
+        ui.add_space(22.0);
+
+        if ui.add(ana_buton("Google ile giris yap", kart.width() - 56.0)).clicked() {
+            self.google_giris();
+        }
+        if self.giris_bekliyor {
             ui.add_space(6.0);
-            ui.label(
-                egui::RichText::new("cihazlarina her yerden baglan")
-                    .color(SOLUK)
-                    .size(12.5),
-            );
-            ui.add_space(30.0);
+            ui.label(egui::RichText::new("tarayicida onay bekleniyor...")
+                .color(ALTIN).size(10.0));
+        }
 
-            if ui.add(ana_buton("Google ile giris yap", 230.0)).clicked() {
-                self.google_giris();
-            }
+        ui.add_space(16.0);
+        // ayirici + "veya"
+        let (c, _) = ui.allocate_exact_size(
+            egui::vec2(kart.width() - 56.0, 14.0), egui::Sense::hover());
+        let p = ui.painter();
+        p.line_segment([egui::pos2(c.left(), c.center().y),
+                        egui::pos2(c.center().x - 22.0, c.center().y)],
+                       egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255,255,255,20)));
+        p.line_segment([egui::pos2(c.center().x + 22.0, c.center().y),
+                        egui::pos2(c.right(), c.center().y)],
+                       egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(255,255,255,20)));
+        p.text(c.center(), egui::Align2::CENTER_CENTER, "veya",
+               egui::FontId::proportional(9.0), SOLUK);
 
-            if self.giris_bekliyor {
-                ui.add_space(8.0);
-                ui.label(
-                    egui::RichText::new("tarayicida onay bekleniyor...")
-                        .color(ALTIN)
-                        .size(11.0),
-                );
-            }
+        ui.add_space(16.0);
+        if ui.add(duz_buton("Kod ile devam et", METIN, kart.width() - 56.0)).clicked() {
+            self.ekran = Ekran::Cihazlar;
+        }
 
-            ui.add_space(22.0);
-            ui.label(
-                egui::RichText::new("veya hesap olmadan devam et")
-                    .color(SOLUK)
-                    .size(10.5),
-            );
-            ui.add_space(6.0);
-            if ui.add(duz_buton("Kod ile devam et", METIN, 190.0)).clicked() {
-                self.ekran = Ekran::Cihazlar;
-            }
+        ui.add_space(24.0);
+        ui.label(egui::RichText::new("BU CIHAZIN KODU").color(SOLUK).size(8.5));
+        ui.add_space(4.0);
+        // kod kutusu
+        let (kb, _) = ui.allocate_exact_size(
+            egui::vec2(kart.width() - 56.0, 48.0), egui::Sense::hover());
+        let p = ui.painter();
+        p.rect_filled(kb, 9.0, egui::Color32::from_rgb(14, 15, 19));
+        p.rect_stroke(kb, 9.0, egui::Stroke::new(1.0,
+            egui::Color32::from_rgba_unmultiplied(212, 175, 55, 70)));
+        p.text(kb.center(), egui::Align2::CENTER_CENTER, &self.kayit.kendi_kod,
+               egui::FontId::monospace(22.0), ALTIN);
 
-            ui.add_space(26.0);
-            ui.label(
-                egui::RichText::new("bu cihazin kodu")
-                    .color(SOLUK)
-                    .size(10.5),
-            );
-            ui.label(
-                egui::RichText::new(&self.kayit.kendi_kod)
-                    .color(ALTIN)
-                    .size(24.0)
-                    .strong(),
-            );
-
-            if self.google.client_id.trim().is_empty() {
-                ui.add_space(16.0);
-                ui.label(
-                    egui::RichText::new("Google client_id (Google Cloud Console)")
-                        .color(SOLUK)
-                        .size(10.0),
-                );
-                let y = ui.add(
-                    egui::TextEdit::singleline(&mut self.google.client_id)
-                        .hint_text("xxxxx.apps.googleusercontent.com")
-                        .desired_width(320.0),
-                );
-                if y.lost_focus() && !self.google.client_id.trim().is_empty() {
-                    self.google.kaydet();
-                }
-            }
-        });
+        if self.google.client_id.trim().is_empty() {
+            ui.add_space(12.0);
+            ui.label(egui::RichText::new("Google client_id")
+                .color(SOLUK).size(8.5));
+            ui.add(egui::TextEdit::singleline(&mut self.google.client_id)
+                .hint_text("xxxxx.apps.googleusercontent.com")
+                .desired_width(kart.width() - 56.0));
+        }
     }
 
     // ---------------- 2. cihaz listesi ----------------
@@ -1240,7 +1311,7 @@ impl Ana {
                         egui::Label::new(
                             egui::RichText::new(&self.pano_gelen).color(METIN).size(11.5),
                         )
-                        .wrap(true),
+                        .wrap(),
                     );
                 }
             });
