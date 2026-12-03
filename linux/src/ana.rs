@@ -777,6 +777,9 @@ impl eframe::App for Ana {
         // fps olcumu (saniyede kare)
         {
             self.kare_sayaci = self.kare_sayaci.saturating_add(1);
+            if self.fps_bas.is_none() {
+                self.fps_bas = Some(std::time::Instant::now());
+            }
             let gecen = self
                 .fps_bas
                 .map(|b| b.elapsed().as_secs_f32())
