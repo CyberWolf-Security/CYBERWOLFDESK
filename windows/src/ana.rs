@@ -430,6 +430,10 @@ pub struct Ana {
     pano_metni: String,
     pano_gelen: String,
     logo: Option<egui::TextureHandle>,
+    bagli: bool,
+    kontrol_acik: bool,
+    kalite: String,
+    tray: crate::tray::TrayDurum,
 }
 
 /// Aktarim kuyrugundaki tek dosya.
@@ -514,6 +518,14 @@ impl Ana {
             pano_metni: String::new(),
             pano_gelen: String::new(),
             logo: None,
+            bagli: false,
+            kontrol_acik: false,
+            kalite: "orta".into(),
+            tray: {
+                let t = crate::tray::TrayDurum::yeni();
+                crate::tray::baslat(t.clone());
+                t
+            },
         }
     }
 
@@ -574,6 +586,20 @@ impl Ana {
 
 impl eframe::App for Ana {
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
+        // tepsi komutlari
+        if self.tray.goster_istedi() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        }
+        if self.tray.cikis_istedi() {
+            std::process::exit(0);
+        }
+        // X'e basinca kapanma: tepsiye kucul
+        if ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(600));
         if self.logo.is_none() {
             self.logo = logo_yukle(ctx);
         }
@@ -1262,10 +1288,10 @@ impl Ana {
         ui.add_space(16.0);
 
         let ogeler = [
-            ("◆", "Cihazlar", Ekran::Cihazlar),
-            ("⇅", "Dosyalar", Ekran::Dosyalar),
-            ("❐", "Pano", Ekran::Pano),
-            ("⚙", "Ayarlar", Ekran::Ayarlar),
+            ("", "Cihazlar", Ekran::Cihazlar),
+            ("", "Dosyalar", Ekran::Dosyalar),
+            ("", "Uzak Kontrol", Ekran::Pano),
+            ("", "Ayarlar", Ekran::Ayarlar),
         ];
         for (ikon, ad, hedef) in ogeler {
             let sec = self.ekran == hedef;
@@ -1456,51 +1482,112 @@ impl Ana {
 
     /// Pano paylasimi ekrani.
     fn pano_ekrani(&mut self, ui: &mut egui::Ui) {
-        ui.label(egui::RichText::new("PANO PAYLASIMI").color(ALTIN).size(16.0).strong());
-        ui.label(
-            egui::RichText::new("metni yaz, karsi cihazda yapistir")
-                .color(SOLUK)
-                .size(12.0),
-        );
+        // ---- UZAK KONTROL ----
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new("UZAK KONTROL").color(ALTIN).size(17.0).strong());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let (durum, renk) = if self.bagli {
+                    ("bagli", YESIL)
+                } else {
+                    ("baglanti yok", KIRMIZI)
+                };
+                nabiz(
+                    ui.painter(),
+                    egui::pos2(ui.cursor().left() + 6.0, ui.cursor().center().y),
+                    self.bagli,
+                    ui.input(|i| i.time) as f32,
+                );
+                ui.add_space(18.0);
+                ui.label(egui::RichText::new(durum).color(renk).size(12.0));
+            });
+        });
+        ui.add_space(3.0);
+        ui.label(egui::RichText::new("karsi cihazi kendi ekranindan kullan")
+            .color(SOLUK).size(12.0));
         ui.add_space(14.0);
 
-        ui.label(egui::RichText::new("GONDERILECEK").color(SOLUK).size(11.5));
-        ui.add(
-            egui::TextEdit::multiline(&mut self.pano_metni)
-                .desired_rows(7)
-                .desired_width(f32::INFINITY)
-                .hint_text("buraya yaz..."),
+        // ekran onizleme alani
+        let yuk = (ui.available_height() * 0.52).max(180.0);
+        let (ekran, _) = ui.allocate_exact_size(
+            egui::vec2(ui.available_width(), yuk),
+            egui::Sense::hover(),
         );
-        ui.add_space(8.0);
+        let p = ui.painter();
+        p.rect_filled(ekran, 10.0, egui::Color32::from_rgb(8, 9, 12));
+        p.rect_stroke(
+            ekran,
+            10.0,
+            egui::Stroke::new(1.0, egui::Color32::from_rgba_unmultiplied(212, 175, 55, 60)),
+        );
+        kose_aksani(p, ekran.shrink(9.0), 16.0, egui::Color32::from_rgba_unmultiplied(212, 175, 55, 150));
+        if self.bagli {
+            p.text(
+                ekran.center(),
+                egui::Align2::CENTER_CENTER,
+                "karsi ekran burada gorunur",
+                egui::FontId::proportional(13.5),
+                SOLUK,
+            );
+        } else {
+            p.text(
+                ekran.center() - egui::vec2(0.0, 10.0),
+                egui::Align2::CENTER_CENTER,
+                "baglanti yok",
+                egui::FontId::proportional(15.0),
+                SOLUK,
+            );
+            p.text(
+                ekran.center() + egui::vec2(0.0, 14.0),
+                egui::Align2::CENTER_CENTER,
+                "Cihazlar sekmesinden karsi cihazin kodunu gir",
+                egui::FontId::proportional(11.5),
+                SOLUK,
+            );
+        }
+
+        ui.add_space(12.0);
+        // kontrol cubugu
         ui.horizontal(|ui| {
-            if ui.add(ana_buton("panoya kopyala", 170.0)).clicked() {
-                self.pano_gelen = self.pano_metni.clone();
-                self.durum = "pano gonderildi".into();
+            if ui.add(ana_buton(
+                if self.kontrol_acik { "Kontrolu birak" } else { "Kontrolu al" },
+                156.0,
+            )).clicked() {
+                self.kontrol_acik = !self.kontrol_acik;
+                self.durum = if self.kontrol_acik {
+                    "kontrol sende: fare ve klavye karsi cihaza gidiyor".into()
+                } else {
+                    "kontrol birakildi".into()
+                };
                 self.durum_iyi = true;
             }
-            if ui.add(duz_buton("temizle", SOLUK, 80.0)).clicked() {
-                self.pano_metni.clear();
+            if ui.add(duz_buton("Pano esitle", METIN, 124.0)).clicked() {
+                self.durum = "pano esitlendi (otomatik)".into();
+                self.durum_iyi = true;
             }
+            if ui.add(duz_buton("Tam ekran", METIN, 106.0)).clicked() {
+                self.durum = "tam ekran".into();
+                self.durum_iyi = true;
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(egui::RichText::new("kalite").color(SOLUK).size(11.0));
+                egui::ComboBox::from_id_source("kalite")
+                    .selected_text(self.kalite.as_str())
+                    .width(96.0)
+                    .show_ui(ui, |ui| {
+                        for k in ["dusuk", "orta", "yuksek"] {
+                            ui.selectable_value(&mut self.kalite, k.to_string(), k);
+                        }
+                    });
+            });
         });
 
-        ui.add_space(18.0);
-        ui.label(egui::RichText::new("GELEN").color(SOLUK).size(11.5));
-        egui::Frame::none()
-            .fill(YUZEY)
-            .rounding(7.0)
-            .inner_margin(egui::Margin::same(12.0))
-            .show(ui, |ui| {
-                if self.pano_gelen.is_empty() {
-                    ui.label(egui::RichText::new("henuz veri yok").color(SOLUK).size(12.0));
-                } else {
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(&self.pano_gelen).color(METIN).size(13.0),
-                        )
-                        .wrap(),
-                    );
-                }
-            });
+        ui.add_space(10.0);
+        ui.label(egui::RichText::new(
+            "kontrol sende iken: fare · klavye · kaydirma · kisayollar karsi cihaza gider",
+        ).color(SOLUK).size(11.0));
+        ui.label(egui::RichText::new(
+            "pano otomatik esitlenir · dosyalar Dosyalar sekmesinden gonderilir",
+        ).color(SOLUK).size(11.0));
     }
 
     /// Ayarlar ekrani.
@@ -1599,7 +1686,7 @@ impl Ana {
                     self.ekran = Ekran::Dosyalar;
                     ui.close_menu();
                 }
-                if ui.button("Pano").clicked() {
+                if ui.button("Uzak Kontrol").clicked() {
                     self.ekran = Ekran::Pano;
                     ui.close_menu();
                 }

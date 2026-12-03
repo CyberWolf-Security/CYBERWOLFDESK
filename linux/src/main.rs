@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 mod ana;
 mod google;
+mod tray;
 
 use cwdesk_core as kripto;
 use cwdesk_core::{kare_oku as kare_oku_core, paketle as paketle_core};

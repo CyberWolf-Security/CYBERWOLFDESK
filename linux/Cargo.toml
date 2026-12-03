@@ -10,6 +10,8 @@ name = "cwdesk"
 path = "src/main.rs"
 
 [dependencies]
+ksni = "0.2"
+tokio = { version = "1", features = ["rt", "time"] }
 rfd = "0.14"
 cwdesk-core = { path = "../core", features = ["girdi", "upnp"] }
 xcap = "0.9"
