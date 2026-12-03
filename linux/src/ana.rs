@@ -269,6 +269,14 @@ pub struct Kayit {
     pub kendi_ad: String,
 }
 
+fn eg_t_id() -> egui::Id {
+    egui::Id::new("uzak-ekran")
+}
+
+fn eg_t_id2(i: u8) -> egui::Id {
+    egui::Id::new(("uzak-arac", i))
+}
+
 fn veri_yolu() -> PathBuf {
     let ev = std::env::var("HOME").unwrap_or_else(|_| ".".into());
     let d = PathBuf::from(ev).join(".cwdesk");
@@ -437,6 +445,12 @@ pub struct Ana {
     tray: crate::tray::TrayDurum,
     tam_ekran_bekle: bool,
     kanal: Arc<Mutex<Option<cwdesk_core::Istemci>>>,
+    son_kare: Arc<Mutex<Option<Vec<u8>>>>,
+    kare_doku: Option<egui::TextureHandle>,
+    host_basladi: bool,
+    fare_konum: egui::Pos2,
+    klavye_acik: bool,
+    klavye_metin: String,
 }
 
 /// Aktarim kuyrugundaki tek dosya.
@@ -526,12 +540,57 @@ impl Ana {
             kalite: "orta".into(),
             tam_ekran_bekle: false,
             kanal: Arc::new(Mutex::new(None)),
+            son_kare: Arc::new(Mutex::new(None)),
+            kare_doku: None,
+            host_basladi: false,
+            fare_konum: egui::pos2(0.5, 0.5),
+            klavye_acik: false,
+            klavye_metin: String::new(),
             tray: {
                 let t = crate::tray::TrayDurum::yeni();
                 crate::tray::baslat(t.clone());
                 t
             },
         }
+    }
+
+    /// Kendi cihaz kodunu host olarak yayina acar (program acilinca bir kez).
+    fn host_baslat(&mut self) {
+        if self.host_basladi {
+            return;
+        }
+        self.host_basladi = true;
+        let oda = self.kayit.kendi_kod.clone();
+        let relay = std::env::var("CW_RELAY").unwrap_or_else(|_| "127.0.0.1".to_string());
+        let port: u16 = 7777;
+        let son_kare = Arc::clone(&self.son_kare);
+        std::thread::spawn(move || {
+            // host olarak relay'e baglan (karsi taraf viewer olarak gelene kadar bekler)
+            let mut h = match cwdesk_core::Host::yeni() {
+                Ok(h) => h,
+                Err(_) => return,
+            };
+            loop {
+                match cwdesk_core::Istemci::baglan(&relay, port, &oda, "host") {
+                    Ok(mut c) => {
+                        // ekran karelerini gonder
+                        loop {
+                            if let Ok(j) = h.ekran_jpeg() {
+                                if c.veri(&j).is_err() {
+                                    break;
+                                }
+                                if let Ok(mut g) = son_kare.lock() {
+                                    *g = Some(j);
+                                }
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(120));
+                        }
+                    }
+                    Err(_) => std::thread::sleep(std::time::Duration::from_secs(3)),
+                }
+                std::thread::sleep(std::time::Duration::from_secs(2));
+            }
+        });
     }
 
     fn baglan_ayri(&mut self, host: &str, port: u16, pin: &str) {
@@ -584,6 +643,9 @@ impl Ana {
 
 impl eframe::App for Ana {
     fn update(&mut self, ctx: &egui::Context, _f: &mut eframe::Frame) {
+        if !self.host_basladi {
+            self.host_baslat();
+        }
         if self.tam_ekran_bekle {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
             self.tam_ekran_bekle = false;
@@ -1513,43 +1575,225 @@ impl Ana {
 
     /// Pano paylasimi ekrani.
     fn pano_ekrani(&mut self, ui: &mut egui::Ui) {
-        // Bagliyken: sadece karsi ekran, tam ekran. Hicbir buton/yazi yok.
         let tam = ui.available_rect_before_wrap();
-        let (ekran, ekran_t) = ui.allocate_exact_size(
-            egui::vec2(tam.width(), tam.height()),
-            egui::Sense::click_and_drag(),
+        let serit = 46.0;
+        let ekran = egui::Rect::from_min_max(
+            tam.min,
+            egui::pos2(tam.right() - serit, tam.bottom()),
         );
-        let p = ui.painter();
-        p.rect_filled(ekran, 0.0, egui::Color32::BLACK);
+        let p = ui.painter().clone();
+        p.rect_filled(tam, 0.0, egui::Color32::BLACK);
 
-        // dokunma / fare -> karsi cihaza olay (otomatik)
-        if ekran_t.clicked() || ekran_t.dragged() || ekran_t.drag_started() {
-            if let Some(pos) = ekran_t.interact_pointer_pos() {
-                let nx = ((pos.x - ekran.left()) / ekran.width()).clamp(0.0, 1.0);
-                let ny = ((pos.y - ekran.top()) / ekran.height()).clamp(0.0, 1.0);
-                self.fare_olayi(
-                    nx,
-                    ny,
-                    if ekran_t.drag_started() {
-                        1
-                    } else if ekran_t.dragged() {
-                        2
-                    } else {
-                        3
-                    },
-                );
+        // --- karsi ekran karesi ---
+        if self.kare_doku.is_none() {
+            let kare = self.son_kare.lock().ok().and_then(|g| g.clone());
+            if let Some(j) = kare {
+                if let Ok(img) = image::load_from_memory(&j) {
+                    let rgba = img.to_rgba8();
+                    let boyut = [rgba.width() as usize, rgba.height() as usize];
+                    let renk = egui::ColorImage::from_rgba_unmultiplied(boyut, rgba.as_raw());
+                    self.kare_doku = Some(ui.ctx().load_texture(
+                        "uzak",
+                        renk,
+                        egui::TextureOptions::LINEAR,
+                    ));
+                }
+            }
+        } else if let Ok(mut g) = self.son_kare.lock() {
+            if let Some(j) = g.take() {
+                if let Ok(img) = image::load_from_memory(&j) {
+                    let rgba = img.to_rgba8();
+                    let boyut = [rgba.width() as usize, rgba.height() as usize];
+                    let renk = egui::ColorImage::from_rgba_unmultiplied(boyut, rgba.as_raw());
+                    if let Some(t) = self.kare_doku.as_mut() {
+                        t.set(renk, egui::TextureOptions::LINEAR);
+                    }
+                }
             }
         }
 
-        if !self.bagli {
-            // baglanti yokken tek satir bilgi (buton yok)
+        // kareyi ekrana sigdir (oran korunur)
+        if let Some(t) = &self.kare_doku {
+            let ts = t.size_vec2();
+            let oran = (ekran.width() / ts.x).min(ekran.height() / ts.y);
+            let ciz = egui::Rect::from_center_size(ekran.center(), ts * oran);
+            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+            p.image(t.id(), ciz, uv, egui::Color32::WHITE);
+        } else {
             p.text(
                 ekran.center(),
                 egui::Align2::CENTER_CENTER,
-                "baglanti yok",
+                if self.bagli { "goruntu bekleniyor" } else { "baglanti yok" },
                 egui::FontId::proportional(14.0),
                 SOLUK,
             );
+        }
+
+        // --- dokunma / fare ---
+        let (_, ek_t) = ui.allocate_exact_size(ekran.size(), egui::Sense::click_and_drag());
+        let olay = ui.interact(ekran, eg_t_id(), egui::Sense::click_and_drag());
+        if olay.clicked() || olay.dragged() || olay.drag_started() {
+            if let Some(pos) = olay.interact_pointer_pos() {
+                let nx = ((pos.x - ekran.left()) / ekran.width()).clamp(0.0, 1.0);
+                let ny = ((pos.y - ekran.top()) / ekran.height()).clamp(0.0, 1.0);
+                self.fare_konum = egui::pos2(nx, ny);
+                self.fare_olayi(
+                    nx,
+                    ny,
+                    if olay.drag_started() { 1 } else if olay.dragged() { 2 } else { 3 },
+                );
+            }
+        }
+        let _ = ek_t;
+
+        // --- beyaz fare imleci ---
+        let im = egui::pos2(
+            ekran.left() + self.fare_konum.x * ekran.width(),
+            ekran.top() + self.fare_konum.y * ekran.height(),
+        );
+        p.add(egui::Shape::convex_polygon(
+            vec![
+                im,
+                egui::pos2(im.x + 9.0, im.y + 9.0),
+                egui::pos2(im.x + 3.5, im.y + 9.5),
+                egui::pos2(im.x + 6.0, im.y + 15.0),
+                egui::pos2(im.x + 3.5, im.y + 16.0),
+                egui::pos2(im.x + 1.0, im.y + 10.5),
+            ],
+            egui::Color32::WHITE,
+            egui::Stroke::new(1.2, egui::Color32::BLACK),
+        ));
+
+        // --- sag arac seridi ---
+        let sv = egui::Rect::from_min_max(
+            egui::pos2(tam.right() - serit, tam.top()),
+            tam.max,
+        );
+        p.rect_filled(sv, 0.0, egui::Color32::from_rgb(13, 14, 18));
+        p.rect_filled(
+            egui::Rect::from_min_max(sv.min, egui::pos2(sv.left() + 1.0, sv.bottom())),
+            0.0,
+            egui::Color32::from_rgba_unmultiplied(212, 175, 55, 70),
+        );
+        let arac: [(&str, &str); 4] = [
+            ("panel", "Panel"),
+            ("klavye", "Klavye"),
+            ("masaustu", "Masaustu"),
+            ("genislet", "Genislet"),
+        ];
+        let mut tik: Option<&str> = None;
+        for (i, (anahtar, etiket)) in arac.iter().enumerate() {
+            let d = egui::Rect::from_center_size(
+                egui::pos2(sv.center().x, sv.top() + 34.0 + i as f32 * 62.0),
+                egui::vec2(38.0, 46.0),
+            );
+            let dt = ui.interact(d, eg_t_id2(i as u8), egui::Sense::click());
+            let h = dt.hovered();
+            p.rect_filled(
+                d,
+                8.0,
+                if h {
+                    egui::Color32::from_rgba_unmultiplied(212, 175, 55, 45)
+                } else {
+                    egui::Color32::from_rgb(20, 22, 27)
+                },
+            );
+            p.text(
+                d.center(),
+                egui::Align2::CENTER_CENTER,
+                *etiket,
+                egui::FontId::proportional(9.0),
+                if h { ALTIN } else { SOLUK },
+            );
+            if dt.clicked() {
+                tik = Some(*anahtar);
+            }
+        }
+        // Ayir (en altta)
+        let ayir = egui::Rect::from_center_size(
+            egui::pos2(sv.center().x, sv.bottom() - 34.0),
+            egui::vec2(38.0, 46.0),
+        );
+        let at = ui.interact(ayir, eg_t_id2(9), egui::Sense::click());
+        p.rect_filled(
+            ayir,
+            8.0,
+            if at.hovered() {
+                egui::Color32::from_rgba_unmultiplied(216, 92, 92, 60)
+            } else {
+                egui::Color32::from_rgb(20, 22, 27)
+            },
+        );
+        p.text(
+            ayir.center(),
+            egui::Align2::CENTER_CENTER,
+            "Ayir",
+            egui::FontId::proportional(9.0),
+            if at.hovered() { KIRMIZI } else { SOLUK },
+        );
+        if at.clicked() {
+            tik = Some("ayir");
+        }
+
+        // --- secilen arac ---
+        match tik {
+            Some("panel") => self.ekran = Ekran::Cihazlar,
+            Some("klavye") => self.klavye_acik = !self.klavye_acik,
+            Some("masaustu") => self.tus_gonder("meta+d"),
+            Some("genislet") => self.tus_gonder("meta+up"),
+            Some("ayir") => {
+                self.bagli = false;
+                self.kare_doku = None;
+                self.ekran = Ekran::Cihazlar;
+            }
+            _ => {}
+        }
+
+        // --- klavye ---
+        if self.klavye_acik {
+            let alan = egui::Rect::from_min_size(
+                egui::pos2(tam.left() + 8.0, tam.bottom() - 46.0),
+                egui::vec2(tam.width() - serit - 16.0, 38.0),
+            );
+            ui.painter()
+                .rect_filled(alan, 8.0, egui::Color32::from_rgb(18, 19, 23));
+            ui.put(
+                alan.shrink(4.0),
+                egui::TextEdit::singleline(&mut self.klavye_metin)
+                    .hint_text("yaz ve Enter")
+                    .desired_width(f32::INFINITY),
+            );
+            let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if enter && !self.klavye_metin.is_empty() {
+                let metin = self.klavye_metin.clone();
+                self.klavye_metin.clear();
+                if let Ok(mut g) = self.kanal.lock() {
+                    if let Some(c) = g.as_mut() {
+                        let _ = c.komut(&cwdesk_core::Komut::Yaz { s: metin });
+                    }
+                }
+            }
+        }
+    }
+
+    /// Kisayol tusu gonderir ("meta+d" gibi).
+    fn tus_gonder(&mut self, kisayol: &str) {
+        let parcalar: Vec<&str> = kisayol.split('+').collect();
+        if let Ok(mut g) = self.kanal.lock() {
+            if let Some(c) = g.as_mut() {
+                for p in &parcalar {
+                    let _ = c.komut(&cwdesk_core::Komut::Tus {
+                        k: p.to_string(),
+                        down: true,
+                    });
+                }
+                for p in parcalar.iter().rev() {
+                    let _ = c.komut(&cwdesk_core::Komut::Tus {
+                        k: p.to_string(),
+                        down: false,
+                    });
+                }
+            }
         }
     }
 

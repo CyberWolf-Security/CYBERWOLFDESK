@@ -18,6 +18,7 @@ pub mod protokol;
 pub mod relay;
 pub mod upnp;
 
+pub use host::Host;
 pub use istemci::Istemci;
 pub use kripto::{anahtar_hex, hex_anahtar, pin_anahtar, Sifre};
 pub use komut::Komut;

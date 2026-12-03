@@ -879,7 +879,7 @@ fn main() {
             };
             let secenek = eframe::NativeOptions {
                 viewport: egui::ViewportBuilder::default()
-                    .with_inner_size([1280.0, 800.0])
+                    .with_inner_size([1900.0, 860.0])
                     .with_title(baslik),
                 ..Default::default()
             };
